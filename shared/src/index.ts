@@ -12,3 +12,4 @@ export * from "./about.ts";
 export * from "./reactions.ts";
 export * from "./tips.ts";
 export * from "./memories.ts";
+export * from "./products.ts";

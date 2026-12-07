@@ -107,7 +107,9 @@ export function useQuickLog() {
     }, 5000);
     return () => clearTimeout(timer);
   }, [failed]);
-  return { log, undo, pin, remove, last, dismiss: () => setLast(null) };
+  // Something logged elsewhere (a barcode scan) gets the same toast and Undo.
+  const shown = (entry: Entry, name: string) => setLast({ entry, name });
+  return { log, undo, pin, remove, last, shown, dismiss: () => setLast(null) };
 }
 
 export type QuickLog = ReturnType<typeof useQuickLog>;

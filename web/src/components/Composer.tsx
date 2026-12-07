@@ -15,6 +15,7 @@ import type { Activity, MessageInput, PhotoUpload, QuickItem } from "../shared.t
 import { COMPOSER_TEXT_ID, preparing, removed, useDraft } from "./drafts.ts";
 import { FrequentSheet } from "./FrequentSheet.tsx";
 import { QuickButton, QuickCard, TypeAhead, UndoToast, matchQuick, useQuickLog } from "./QuickLog.tsx";
+import { Scanner } from "../scan/Scanner.tsx";
 
 interface Attachment {
   key: string;
@@ -78,6 +79,9 @@ export function Composer({
   const quickLog = useQuickLog();
   const [quickOpen, setQuickOpen] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const textBox = useRef<HTMLTextAreaElement>(null);
   // Kept outside the composer, so a draft is still here after a look at another day or tab.
   const { text, attachments, setText, setAttachments } = useDraft<Attachment>(date);
   const [notice, setNotice] = useState<string | null>(null);
@@ -219,6 +223,7 @@ export function Composer({
   const busy = attachments.some((a) => a.status === "preparing" || a.status === "uploading");
   const failed = attachments.some((a) => a.status === "failed");
   const full = attachments.length >= MAX_PHOTOS_PER_MESSAGE;
+  const scanOffered = trimmed === "" && attachments.length === 0 && phase === "idle";
   const canSend = phase === "idle" && !busy && !failed && (trimmed !== "" || attachments.length > 0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -332,10 +337,11 @@ export function Composer({
             className={`tap raised-sm flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${full || phase === "storing" ? "opacity-40" : "cursor-pointer"}`}
           >
             <Icon name="add_a_photo" size={22} />
-            <input type="file" accept="image/*" multiple aria-label={t.composer.addPhotos} disabled={full || phase === "storing"} onChange={onFiles} className="sr-only" />
+            <input ref={fileInput} type="file" accept="image/*" multiple aria-label={t.composer.addPhotos} disabled={full || phase === "storing"} onChange={onFiles} className="sr-only" />
           </label>
           {quickOn && <QuickButton open={quickOpen} onToggle={() => setQuickOpen((open) => !open)} />}
           <textarea
+            ref={textBox}
             id={COMPOSER_TEXT_ID}
             aria-label={t.composer.message}
             rows={1}
@@ -347,16 +353,29 @@ export function Composer({
             placeholder={attachments.length > 0 ? t.composer.placeholderPhotos : t.composer.placeholder}
             className="field field-sizing-content max-h-36 min-h-11 flex-1 resize-none rounded-2xl px-3 py-2.5 text-base text-ink placeholder:text-muted placeholder:text-sm"
           />
-          <button
-            type="submit"
-            aria-label={t.composer.send}
-            disabled={!canSend}
-            // Off, it is a plain raised button with a muted arrow; it turns green once there is something to send (2026-11-03
-            // design review: the accent at 40 % read as another colour, not as "off").
-            className={`tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${canSend ? "bg-accent text-on-accent shadow-[3px_3px_6px_var(--nm-lo),-3px_-3px_6px_var(--nm-hi)]" : "raised-sm text-muted"}`}
-          >
-            <Icon name="arrow_upward" size={22} />
-          </button>
+          {/* Scanning a barcode (2026-12-07): offered at the end of the box while it is empty, in the place of Send, which has
+              nothing to send then; typing or adding a photo turns it back into Send. */}
+          {scanOffered ? (
+            <button
+              type="button"
+              aria-label={t.scan.open}
+              onClick={() => setScanning(true)}
+              className="tap well-tint tint-green flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+            >
+              <Icon name="barcode_scanner" size={22} />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label={t.composer.send}
+              disabled={!canSend}
+              // Off, it is a plain raised button with a muted arrow; it turns green once there is something to send (2026-11-03
+              // design review: the accent at 40 % read as another colour, not as "off").
+              className={`tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${canSend ? "bg-accent text-on-accent shadow-[3px_3px_6px_var(--nm-lo),-3px_-3px_6px_var(--nm-hi)]" : "raised-sm text-muted"}`}
+            >
+              <Icon name="arrow_upward" size={22} />
+            </button>
+          )}
         </div>
         {notice && (
           <p role="status" className="mt-1.5 px-2 text-xs text-muted">
@@ -375,6 +394,27 @@ export function Composer({
         )}
       </div>
       {managing && <FrequentSheet featured={featured} onClose={() => setManaging(false)} />}
+      {scanning && (
+        <Scanner
+          date={date}
+          onClose={() => setScanning(false)}
+          onLogged={(entry, name, note) => {
+            setScanning(false);
+            quickLog.shown(entry, name);
+            if (note) textBox.current?.focus();
+          }}
+          onSnapLabel={(barcode) => {
+            setScanning(false);
+            setText(t.scan.labelText(barcode));
+            // Still inside the tap, so the browser lets the photo picker open.
+            fileInput.current?.click();
+          }}
+          onDescribe={() => {
+            setScanning(false);
+            textBox.current?.focus();
+          }}
+        />
+      )}
     </form>
   );
 }

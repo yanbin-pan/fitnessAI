@@ -4,6 +4,7 @@ import type { Verifier } from "./auth/access.ts";
 import type { Sql } from "./db/types.ts";
 import type { Metrics } from "./metrics.ts";
 import type { People, Person } from "./people/people.ts";
+import type { ProductLookup } from "./products/off.ts";
 
 /** Everything the HTTP layer needs, injected so tests can replace any of it. */
 export interface AppDeps {
@@ -23,6 +24,8 @@ export interface AppDeps {
   /** Tests only: where log lines go when logger is on. */
   logStream?: { write(line: string): void };
   metrics?: Metrics;
+  /** Where barcodes are looked up: Open Food Facts unless a test replaces it. */
+  productLookup?: ProductLookup;
   /** How often a live-steps stream says it is still there (spec §6.3); 15 s unless a test changes it. */
   streamKeepAliveMs?: number;
 }
