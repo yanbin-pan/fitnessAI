@@ -272,7 +272,9 @@ describe("Composer photos", () => {
       await userEvent.upload(screen.getByLabelText("Add photos"), photoFile("broken.jpg"));
       expect(await screen.findByText("That photo couldn't be read. Try another.")).toBeInTheDocument();
       expect(screen.queryByRole("img", { name: "Photo 1" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      // Nothing left to send: the box is empty again, so its end offers the barcode scanner instead of Send.
+      expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Scan a barcode" })).toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });

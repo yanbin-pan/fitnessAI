@@ -311,3 +311,22 @@ export const memories = sqliteTable("memories", {
   created_at: text().notNull(),
   updated_at: text().notNull(),
 });
+
+/**
+ * Products looked up by barcode (2026-12-07 barcode design), kept so a second scan is instant and Open Food Facts is
+ * asked once. `found` false remembers a miss for a day. `names` holds the name by language, translations included.
+ */
+export const products = sqliteTable("products", {
+  barcode: text().primaryKey(),
+  found: integer({ mode: "boolean" }).notNull(),
+  names: text({ mode: "json" }).$type<Record<string, string>>().notNull(),
+  brand: text().notNull(),
+  unit: text().notNull(),
+  serving_g: real(),
+  pack_g: real(),
+  beverage: integer({ mode: "boolean" }).notNull(),
+  drink: text(),
+  per_100: text({ mode: "json" }).$type<unknown>().notNull(),
+  source: text().notNull(),
+  fetched_at: text().notNull(),
+});

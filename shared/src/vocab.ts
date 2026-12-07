@@ -56,7 +56,7 @@ export type BodyGoal = (typeof BODY_GOALS)[number];
 export const SEXES = ["male", "female"] as const;
 export type Sex = (typeof SEXES)[number];
 
-export const ENTRY_SOURCES = ["coach", "photo", "saved_food", "manual", "apple_health", "regular"] as const;
+export const ENTRY_SOURCES = ["coach", "photo", "saved_food", "manual", "apple_health", "regular", "barcode"] as const;
 export type EntrySource = (typeof ENTRY_SOURCES)[number];
 
 /** How far back the coach may log or change things (spec §7.5). */
