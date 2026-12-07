@@ -274,7 +274,12 @@ export const fr: Messages = {
   quick: {
     unpin: "Retirer",
     hide: "Masquer",
-    swipeHint: "Glissez vers la gauche pour retirer",
+    swipeHint: "Appui long pour les détails · glissez à gauche pour retirer",
+    portion: "Portion",
+    editSaved: "Modifier l’élément",
+    back: "Retour",
+    logPortion: (kcal?: string) => (kcal ? `Ajouter · ${kcal}` : "Ajouter"),
+    details: (name: string) => `Détails de ${name}`,
     open: "Saisie rapide",
     items: "Favoris",
     matches: "Favoris correspondants",

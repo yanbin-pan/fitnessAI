@@ -272,7 +272,12 @@ export const zh: Messages = {
   quick: {
     unpin: "移除",
     hide: "隐藏",
-    swipeHint: "向左滑动即可移除",
+    swipeHint: "长按查看详情 · 向左滑动即可移除",
+    portion: "份量",
+    editSaved: "编辑已保存项目",
+    back: "返回",
+    logPortion: (kcal?: string) => (kcal ? `记录 · ${kcal}` : "记录"),
+    details: (name: string) => `详情：${name}`,
     open: "快速记录",
     items: "常用项",
     matches: "匹配的常用项",

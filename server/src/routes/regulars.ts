@@ -7,7 +7,7 @@ import { exerciseData, foodData } from "../log/convert.ts";
 import { getEntry, insertEntry } from "../log/entries.ts";
 import { getProfile } from "../profile/profile.ts";
 import { analyseRegulars, dismissRegular, saveRegularEdit } from "../regulars/regulars.ts";
-import { RegularEdit, RegularLogInput } from "../shared.ts";
+import { RegularEdit, RegularLogInput, scaleExercise, scaleFood } from "../shared.ts";
 import type { EntryResult, Regular, RegularsView } from "../shared.ts";
 import { todayIn } from "../time.ts";
 import { parseBody } from "./http.ts";
@@ -74,8 +74,8 @@ export function registerRegularRoutes(app: FastifyInstance, appDeps: AppDeps): v
           source: "regular",
           message_id: null,
           regular_key: regular.key,
-          foods: regular.foods.map(foodData),
-          exercises: regular.exercises.map((x) => exerciseData(x, day.weight_kg_used)),
+          foods: regular.foods.map((f) => foodData(scaleFood(f, input.scale))),
+          exercises: regular.exercises.map((x) => exerciseData(scaleExercise(x, input.scale), day.weight_kg_used)),
         }, nowIso);
       });
       reply.code(201);

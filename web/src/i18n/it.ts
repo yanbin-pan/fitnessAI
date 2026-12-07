@@ -272,7 +272,12 @@ export const it: Messages = {
   quick: {
     unpin: "Rimuovi",
     hide: "Nascondi",
-    swipeHint: "Scorri a sinistra per rimuovere",
+    swipeHint: "Tieni premuto per i dettagli · scorri a sinistra per rimuovere",
+    portion: "Porzione",
+    editSaved: "Modifica elemento salvato",
+    back: "Indietro",
+    logPortion: (kcal?: string) => (kcal ? `Registra · ${kcal}` : "Registra"),
+    details: (name: string) => `Dettagli di ${name}`,
     open: "Registrazione rapida",
     items: "Preferiti",
     matches: "Preferiti corrispondenti",

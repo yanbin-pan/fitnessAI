@@ -79,6 +79,9 @@ export function Composer({
   const quickLog = useQuickLog();
   const [quickOpen, setQuickOpen] = useState(false);
   const [managing, setManaging] = useState(false);
+  // A pinned item to open in the Frequent sheet's editor, and one held in the type-ahead row (2026-12-07 item details).
+  const [editing, setEditing] = useState<string>();
+  const [inspect, setInspect] = useState<string>();
   const [scanning, setScanning] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
@@ -289,16 +292,35 @@ export function Composer({
           <QuickCard
             items={quick}
             quick={quickLog}
-            onClose={() => setQuickOpen(false)}
+            onClose={() => {
+              setQuickOpen(false);
+              setInspect(undefined);
+            }}
             onManage={() => {
               setQuickOpen(false);
               setManaging(true);
             }}
+            onEdit={(id) => {
+              setQuickOpen(false);
+              setInspect(undefined);
+              setEditing(id);
+              setManaging(true);
+            }}
+            inspect={inspect}
           />
         ) : (
           <UndoToast quick={quickLog} />
         )}
-        <TypeAhead matches={matches} typed={trimmed} quick={quickLog} onLogged={() => setText("")} />
+        <TypeAhead
+          matches={matches}
+          typed={trimmed}
+          quick={quickLog}
+          onLogged={() => setText("")}
+          onInspect={(item) => {
+            setInspect(item.ref);
+            setQuickOpen(true);
+          }}
+        />
         {attachments.length > 0 && (
           <ul aria-label={t.composer.attached} className="mb-2 flex gap-2 px-1 pt-1.5">
             {attachments.map((a, index) => (
@@ -339,7 +361,13 @@ export function Composer({
             <Icon name="add_a_photo" size={22} />
             <input ref={fileInput} type="file" accept="image/*" multiple aria-label={t.composer.addPhotos} disabled={full || phase === "storing"} onChange={onFiles} className="sr-only" />
           </label>
-          {quickOn && <QuickButton open={quickOpen} onToggle={() => setQuickOpen((open) => !open)} />}
+          {quickOn && <QuickButton
+              open={quickOpen}
+              onToggle={() => {
+                setInspect(undefined);
+                setQuickOpen((open) => !open);
+              }}
+            />}
           <textarea
             ref={textBox}
             id={COMPOSER_TEXT_ID}
@@ -393,7 +421,16 @@ export function Composer({
           </p>
         )}
       </div>
-      {managing && <FrequentSheet featured={featured} onClose={() => setManaging(false)} />}
+      {managing && (
+        <FrequentSheet
+          featured={featured}
+          editId={editing}
+          onClose={() => {
+            setManaging(false);
+            setEditing(undefined);
+          }}
+        />
+      )}
       {scanning && (
         <Scanner
           date={date}

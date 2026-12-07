@@ -150,6 +150,12 @@
   }
 }
 
+/* Something held for its details (2026-12-07): no text selection or iOS callout menu under the thumb. */
+@utility no-callout {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   background-color: var(--nm-base);

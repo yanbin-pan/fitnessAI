@@ -216,7 +216,8 @@ export const FrequentInput = z
 export type FrequentInput = z.infer<typeof FrequentInput>;
 
 /** Logging a regular with a tap: the id is made on the phone, so a repeated tap logs it once. */
-export const RegularLogInput = z.object({ id: z.uuid() });
+/** A quick log; `scale` is the portion picked after holding the item (2026-12-07), 1 for a plain tap. */
+export const RegularLogInput = z.object({ id: z.uuid(), scale: z.number().min(0.25).max(4).default(1) });
 export type RegularLogInput = z.infer<typeof RegularLogInput>;
 
 /** One interaction with the companion, counted per day for the owner's dashboard (2026-10-08 companions design §8). */

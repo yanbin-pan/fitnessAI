@@ -4,7 +4,9 @@ import { api } from "../api.ts";
 import { useT } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import { storeDay } from "../queries.ts";
-import type { DeleteResult, Entry, EntryResult, QuickItem } from "../shared.ts";
+import { PORTIONS, portionLabel, scaleExercise, scaleFood } from "../shared.ts";
+import type { DeleteResult, Entry, EntryResult, ExerciseItemInput, FoodItemInput, QuickItem } from "../shared.ts";
+import { useFrequent } from "./FrequentSheet.tsx";
 import { useScrollLock } from "./motion.ts";
 import { sportOf } from "./SportBadge.tsx";
 
@@ -46,22 +48,78 @@ function Highlighted({ name, typed }: { name: string; typed?: string }) {
   );
 }
 
+/** A quick item to log, at a portion picked after holding it (1 for a plain tap). */
+type QuickTarget = QuickItem & { scale?: number };
+
+/** How long a press must last to open an item's details rather than log it. */
+const HOLD_MS = 450;
+
+/**
+ * Holding an item opens its details (2026-12-07): a timer from the press, cancelled by a move (a swipe or a scroll) or
+ * a release. A right-click or the keyboard's menu key does the same. `held` tells the click that follows not to log.
+ */
+export function useHold(onHold: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const cancel = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    start.current = null;
+  };
+  useEffect(() => cancel, []);
+  const fire = () => {
+    cancel();
+    held.current = true;
+    navigator.vibrate?.(10);
+    onHold();
+  };
+  return {
+    /** True once, for the click a hold ends in. */
+    consume: () => {
+      const was = held.current;
+      held.current = false;
+      return was;
+    },
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        held.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        clearTimeout(timer.current);
+        timer.current = setTimeout(fire, HOLD_MS);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (start.current && Math.abs(e.clientX - start.current.x) + Math.abs(e.clientY - start.current.y) > 8) cancel();
+      },
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+      onPointerLeave: cancel,
+      onContextMenu: (e: React.MouseEvent) => {
+        e.preventDefault();
+        if (!held.current) fire();
+      },
+    },
+  };
+}
+
 /** Logs quick items and keeps the last one for an undo. The entry id belongs to the tap, so a retry after a lost reply logs once. */
 export function useQuickLog() {
   const client = useQueryClient();
   const ids = useRef(new Map<string, string>());
   const [last, setLast] = useState<{ entry: Entry; name: string } | null>(null);
   const log = useMutation({
-    mutationFn: (item: QuickItem) => {
+    mutationFn: (item: QuickTarget) => {
       const id = ids.current.get(item.ref) ?? crypto.randomUUID();
       ids.current.set(item.ref, id);
       const path = item.ref.startsWith("f:") ? `/api/frequent/${item.ref.slice(2)}/log` : `/api/regulars/${item.ref.slice(2)}/log`;
-      return api<EntryResult>(path, { json: { id } });
+      const scale = item.scale ?? 1;
+      return api<EntryResult>(path, { json: scale === 1 ? { id } : { id, scale } });
     },
     onSuccess: (result, item) => {
       ids.current.delete(item.ref);
       storeDay(client, result.day);
-      setLast({ entry: result.entry, name: item.name });
+      const scale = item.scale ?? 1;
+      setLast({ entry: result.entry, name: scale === 1 ? item.name : `${portionLabel(scale)} × ${item.name}` });
       void client.invalidateQueries({ queryKey: ["frequent"] });
     },
   });
@@ -114,8 +172,9 @@ export function useQuickLog() {
 
 export type QuickLog = ReturnType<typeof useQuickLog>;
 
-function QuickChip({ item, quick, typed, onLogged }: { item: QuickItem; quick: QuickLog; typed?: string; onLogged?: () => void }) {
+function QuickChip({ item, quick, typed, onLogged, onInspect }: { item: QuickItem; quick: QuickLog; typed?: string; onLogged?: () => void; onInspect?: (item: QuickItem) => void }) {
   const t = useT();
+  const hold = useHold(() => onInspect?.(item));
   const kcal = `${Math.round(item.kcal)} ${t.units.kcal}`;
   const icon = item.kind === "meal" ? "restaurant" : sportOf(item.activity ?? "other").icon;
   const busy = quick.log.isPending || quick.pin.isPending;
@@ -124,11 +183,13 @@ function QuickChip({ item, quick, typed, onLogged }: { item: QuickItem; quick: Q
       type="button"
       disabled={busy}
       aria-label={t.quick.log(item.name, kcal) + (item.logged_today ? ` (${t.quick.loggedToday})` : "")}
+      {...(onInspect ? hold.handlers : {})}
       onClick={() => {
+        if (hold.consume()) return;
         quick.log.reset();
         quick.log.mutate(item, { onSuccess: onLogged });
       }}
-      className={`tap flex max-w-64 items-center gap-1.5 rounded-full py-1.5 pl-2.5 text-sm disabled:opacity-50 ${item.pinned ? "raised-sm pr-3" : "pr-1.5"}`}
+      className={`tap no-callout flex max-w-64 items-center gap-1.5 rounded-full py-1.5 pl-2.5 text-sm disabled:opacity-50 ${item.pinned ? "raised-sm pr-3" : "pr-1.5"}`}
     >
       <Icon name={icon} size={16} className={`shrink-0 ${item.pinned ? "text-accent-ink" : "text-muted"}`} />
       <span className={`truncate ${item.pinned ? "" : "text-muted"}`}>
@@ -183,8 +244,9 @@ const FLICK = 0.11;
  * One item in the quick card: a tap logs it; a swipe to the left shows a button that unpins it (a pinned item) or stops
  * suggesting it (a regular). Vertical drags stay with the list, so it still scrolls.
  */
-function SwipeRow({ item, quick, onLogged }: { item: QuickItem; quick: QuickLog; onLogged: () => void }) {
+function SwipeRow({ item, quick, onLogged, onInspect }: { item: QuickItem; quick: QuickLog; onLogged: () => void; onInspect: (item: QuickItem) => void }) {
   const t = useT();
+  const hold = useHold(() => onInspect(item));
   const [offset, setOffset] = useState(0);
   const drag = useRef<{ x: number; y: number; from: number; moved: boolean; horizontal: boolean | null; at: number; lastX: number } | null>(null);
   const kcal = `${Math.round(item.kcal)} ${t.units.kcal}`;
@@ -240,10 +302,11 @@ function SwipeRow({ item, quick, onLogged }: { item: QuickItem; quick: QuickLog;
           type="button"
           disabled={busy}
           aria-label={t.quick.log(item.name, kcal) + (item.logged_today ? ` (${t.quick.loggedToday})` : "")}
+          {...hold.handlers}
           onClick={() => {
             const d = drag.current;
             drag.current = null;
-            if (d?.moved) return;
+            if (hold.consume() || d?.moved) return;
             // A tap on an open row closes it rather than logging.
             if (offset !== 0) {
               setOffset(0);
@@ -252,7 +315,7 @@ function SwipeRow({ item, quick, onLogged }: { item: QuickItem; quick: QuickLog;
             quick.log.reset();
             quick.log.mutate(item, { onSuccess: onLogged });
           }}
-          className="tap flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1.5 pl-1.5 pr-2 text-left disabled:opacity-50"
+          className="tap no-callout flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1.5 pl-1.5 pr-2 text-left disabled:opacity-50"
         >
           {item.pinned ? (
             <span className={`well-tint ${item.kind === "meal" ? "tint-amber" : "tint-orange"} flex h-8 w-8 shrink-0 items-center justify-center rounded-xl`}>
@@ -283,15 +346,40 @@ function SwipeRow({ item, quick, onLogged }: { item: QuickItem; quick: QuickLog;
   );
 }
 
-/** The card above the chat bar: every quick item in a list that scrolls, and ⋯ to manage them. */
-export function QuickCard({ items, quick, onClose, onManage }: { items: QuickItem[]; quick: QuickLog; onClose: () => void; onManage: () => void }) {
+/** The card above the chat bar: every quick item in a list that scrolls, and ⋯ to manage them. Holding one shows what is in it. */
+export function QuickCard({ items, quick, onClose, onManage, onEdit, inspect }: {
+  items: QuickItem[];
+  quick: QuickLog;
+  onClose: () => void;
+  onManage: () => void;
+  /** Opens a pinned item in the Frequent sheet's editor. */
+  onEdit: (id: string) => void;
+  /** The item whose details open first (held in the type-ahead row). */
+  inspect?: string;
+}) {
   const t = useT();
   useScrollLock();
+  const [inspecting, setInspecting] = useState(inspect);
+  // Fetched on the first hold only: a plain tap needs none of it.
+  const frequent = useFrequent(inspecting !== undefined);
+  const shown = inspecting ? items.find((i) => i.ref === inspecting) : undefined;
   return (
     <>
       {/* A tap anywhere else closes the card. */}
       <div aria-hidden="true" className="scrim fixed inset-0 z-0 bg-black/15" onClick={onClose} />
-      <div className="raised pop-up absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[50dvh] flex-col rounded-3xl p-2">
+      <div className="raised pop-up absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[60dvh] flex-col rounded-3xl p-2">
+        {shown ? (
+          <QuickDetails
+            item={shown}
+            contents={contentsOf(shown, frequent.data)}
+            loading={frequent.isPending}
+            quick={quick}
+            onBack={() => setInspecting(undefined)}
+            onLogged={onClose}
+            onEdit={onEdit}
+          />
+        ) : (
+          <>
         <div className="flex items-center justify-between pb-1 pl-2.5">
           <span className="text-sm font-semibold">{t.quick.items}</span>
           <button type="button" aria-label={t.quick.manage} onClick={onManage} className="tap raised-sm flex h-8 w-10 items-center justify-center rounded-full text-muted">
@@ -301,24 +389,175 @@ export function QuickCard({ items, quick, onClose, onManage }: { items: QuickIte
         {items.length === 0 && <p className="px-2.5 pb-2 text-sm text-muted">{t.quick.empty}</p>}
         <ul aria-label={t.quick.items} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain">
           {items.map((item) => (
-            <SwipeRow key={item.ref} item={item} quick={quick} onLogged={onClose} />
+            <SwipeRow key={item.ref} item={item} quick={quick} onLogged={onClose} onInspect={(i) => setInspecting(i.ref)} />
           ))}
         </ul>
         {items.length > 0 && <p className="px-2.5 pt-1 text-[11px] text-muted">{t.quick.swipeHint}</p>}
+          </>
+        )}
       </div>
     </>
   );
 }
 
+interface Contents {
+  foods: FoodItemInput[];
+  exercises: ExerciseItemInput[];
+}
+
+/** What a quick item holds, from the Frequent view: a pinned item by id, a suggestion by its regular's key. */
+function contentsOf(item: QuickItem, view: ReturnType<typeof useFrequent>["data"]): Contents | undefined {
+  if (!view) return undefined;
+  const key = item.ref.slice(2);
+  return item.ref.startsWith("f:") ? view.items.find((i) => i.id === key) : view.suggestions.find((r) => r.key === key);
+}
+
+const MACROS = [
+  ["protein_g", "proteinShort", "bg-protein"],
+  ["carbs_g", "carbsShort", "bg-carbs"],
+  ["fat_g", "fatShort", "bg-fat"],
+  ["fibre_g", "fibreShort", "bg-fibre"],
+] as const;
+
+/**
+ * An item's details in place of the list (2026-12-07): each food or exercise with its amount and kcal, the totals with
+ * macros, a portion to log it at, and a pencil to change the saved item (or + to pin a suggestion).
+ */
+function QuickDetails({ item, contents, loading, quick, onBack, onLogged, onEdit }: {
+  item: QuickItem;
+  contents: Contents | undefined;
+  loading: boolean;
+  quick: QuickLog;
+  onBack: () => void;
+  onLogged: () => void;
+  onEdit: (id: string) => void;
+}) {
+  const t = useT();
+  const [scale, setScale] = useState(1);
+  const foods = (contents?.foods ?? []).map((f) => scaleFood(f, scale));
+  const exercises = (contents?.exercises ?? []).map((x) => scaleExercise(x, scale));
+  // An activity's kcal may come from its MET on the server, so its total is the item's, scaled.
+  const kcal = Math.round(foods.length > 0 ? foods.reduce((s, f) => s + f.kcal, 0) : item.kcal * scale);
+  const kcalText = `${kcal} ${t.units.kcal}`;
+  const grams = (k: (typeof MACROS)[number][0]) => Math.round(foods.reduce((s, f) => s + f[k], 0));
+  const icon = item.kind === "meal" ? "restaurant" : sportOf(item.activity ?? "other").icon;
+  const busy = quick.log.isPending || quick.pin.isPending;
+  const amount = (x: ExerciseItemInput) =>
+    [x.duration_min !== null && `${x.duration_min} min`, x.distance_km !== null && `${x.distance_km} km`, x.sets !== null && x.reps !== null && `${x.sets}×${x.reps}`]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <section aria-label={t.quick.details(item.name)} className="flex min-h-0 flex-col">
+      <div className="flex items-center gap-1.5 pb-2">
+        <button type="button" aria-label={t.quick.back} onClick={onBack} className="tap flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted">
+          <Icon name="chevron_left" size={22} />
+        </button>
+        <span className={`well-tint ${item.kind === "meal" ? "tint-amber" : "tint-orange"} flex h-8 w-8 shrink-0 items-center justify-center rounded-xl`}>
+          <Icon name={icon} size={17} />
+        </span>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{item.name}</h3>
+        {item.pinned ? (
+          <button
+            type="button"
+            aria-label={t.quick.editSaved}
+            onClick={() => onEdit(item.ref.slice(2))}
+            className="tap raised-sm flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted"
+          >
+            <Icon name="edit" size={16} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={t.quick.pin(item.name)}
+            onClick={() => quick.pin.mutate(item, { onSuccess: onBack })}
+            className="tap well-tint tint-green flex h-8 w-8 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+          >
+            <Icon name="add" size={15} />
+          </button>
+        )}
+      </div>
+      <ul className="pressed flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl px-3 py-2.5 text-sm">
+        {!contents && <li className="text-muted">{loading ? t.common.loading : "—"}</li>}
+        {foods.map((f, i) => (
+          <li key={`f${i}`} className="min-w-0">
+            <span className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate">{f.name}</span>
+              <span className="shrink-0 text-xs text-muted">{Math.round(f.kcal)} {t.units.kcal}</span>
+            </span>
+            <span className="flex gap-2 text-[11px] text-muted">
+              {(f.quantity || f.grams !== null) && <span className="min-w-0 truncate">{f.quantity || `${f.grams} ${t.units.g}`}</span>}
+              <span className="ml-auto shrink-0">
+                {MACROS.slice(0, 3).map(([k, short]) => `${t.macros[short]} ${Math.round(f[k])}`).join(" · ")}
+              </span>
+            </span>
+          </li>
+        ))}
+        {exercises.map((x, i) => (
+          <li key={`x${i}`} className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate">{x.name}</span>
+            <span className="shrink-0 text-xs text-muted">{[amount(x), x.kcal !== null && `${Math.round(x.kcal)} ${t.units.kcal}`].filter(Boolean).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-2.5 text-sm">
+        <span className="font-semibold">{kcal > 0 && kcalText}</span>
+        {foods.length > 0 && (
+          <span className="flex gap-2.5 text-xs text-muted">
+            {MACROS.map(([k, short, dot]) => (
+              <span key={k} className="flex items-center gap-1">
+                <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                {t.macros[short]} {grams(k)}
+              </span>
+            ))}
+          </span>
+        )}
+      </p>
+      <div role="radiogroup" aria-label={t.quick.portion} className="mt-2.5 flex gap-1 rounded-full p-1 pressed">
+        {PORTIONS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            role="radio"
+            aria-checked={scale === p}
+            onClick={() => setScale(p)}
+            className={`tap flex-1 rounded-full py-1 text-xs ${scale === p ? "raised-sm font-semibold text-accent-ink" : "text-muted"}`}
+          >
+            {portionLabel(p)}×
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          quick.log.reset();
+          quick.log.mutate({ ...item, scale }, { onSuccess: onLogged });
+        }}
+        className="tap raised mt-2.5 flex items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-50"
+      >
+        <Icon name="add" size={18} />
+        {t.quick.logPortion(kcal > 0 ? kcalText : undefined)}
+      </button>
+    </section>
+  );
+}
+
 /** Matches for what is being typed, in a slim row just above the text box. */
-export function TypeAhead({ matches, typed, quick, onLogged }: { matches: QuickItem[]; typed: string; quick: QuickLog; onLogged: () => void }) {
+export function TypeAhead({ matches, typed, quick, onLogged, onInspect }: {
+  matches: QuickItem[];
+  typed: string;
+  quick: QuickLog;
+  onLogged: () => void;
+  onInspect?: (item: QuickItem) => void;
+}) {
   const t = useT();
   if (matches.length === 0) return null;
   return (
     <ul aria-label={t.quick.matches} className="flex gap-2 overflow-x-auto px-1 pt-1 pb-2">
       {matches.map((item) => (
         <li key={item.ref} className="shrink-0">
-          <QuickChip item={item} quick={quick} typed={typed} onLogged={onLogged} />
+          <QuickChip item={item} quick={quick} typed={typed} onLogged={onLogged} onInspect={onInspect} />
         </li>
       ))}
     </ul>

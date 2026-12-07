@@ -107,6 +107,18 @@ describe("frequent items", () => {
     expect((await req("POST", `/api/frequent/${id}/log`, { id: randomUUID() })).statusCode).toBe(404);
   });
 
+  it("logs a picked portion: amounts scale, names stay, quantity says so", async () => {
+    ctx = await setup();
+    const id = randomUUID();
+    await req("PUT", `/api/frequent/${id}`, { name: "Toast", foods: [sampleFood({ name: "Toast", quantity: "2 slices", kcal: 200, protein_g: 8 })], exercises: [] });
+    const half = await req("POST", `/api/frequent/${id}/log`, { id: randomUUID(), scale: 0.5 });
+    expect(half.statusCode).toBe(201);
+    expect(half.json().entry.foods[0]).toMatchObject({ name: "Toast", quantity: "½ × 2 slices", kcal: 100, protein_g: 4 });
+    expect((await req("POST", `/api/frequent/${id}/log`, { id: randomUUID(), scale: 9 })).statusCode).toBe(400);
+    // The saved item is unchanged.
+    expect((await req("GET", "/api/frequent")).json().items[0].kcal).toBe(200);
+  });
+
   it("refuses before there is a profile", async () => {
     ctx = await testApp();
     expect((await req("GET", "/api/frequent")).statusCode).toBe(409);

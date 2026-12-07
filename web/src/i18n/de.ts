@@ -272,7 +272,12 @@ export const de: Messages = {
   quick: {
     unpin: "Entfernen",
     hide: "Ausblenden",
-    swipeHint: "Nach links wischen zum Entfernen",
+    swipeHint: "Gedrückt halten für Details · nach links wischen zum Entfernen",
+    portion: "Portion",
+    editSaved: "Gespeicherten Eintrag bearbeiten",
+    back: "Zurück",
+    logPortion: (kcal?: string) => (kcal ? `Eintragen · ${kcal}` : "Eintragen"),
+    details: (name: string) => `Details zu ${name}`,
     open: "Schnell eintragen",
     items: "Favoriten",
     matches: "Passende Favoriten",

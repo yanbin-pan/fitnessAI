@@ -11,6 +11,7 @@ export type { Activity, ActivityLevel, BodyGoal, CompanionId, Drink, ExerciseCat
 export type { Memory, MemoriesView, MemorySource } from "../../shared/src/memories.ts";
 export type { Reaction } from "../../shared/src/reactions.ts";
 export { DOUBT_REACTIONS } from "../../shared/src/reactions.ts";
+export { PORTIONS, portionLabel, scaleExercise, scaleFood } from "../../shared/src/portion.ts";
 export { COMPANION_THRIVE_DAYS } from "../../shared/src/companions.ts";
 export { BARCODE, productItem } from "../../shared/src/products.ts";
 export type { Product, ProductNutrients } from "../../shared/src/products.ts";
