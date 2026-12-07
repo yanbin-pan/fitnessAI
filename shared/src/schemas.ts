@@ -11,6 +11,7 @@ import {
   ACTIVITIES, ACTIVITY_LEVEL_KEYS, BODY_GOALS, COMPANIONS, COMPANION_INTERACTIONS, DEFAULT_COMPANION, DRINKS, EXERCISE_CATEGORIES, FREQUENT_SLOTS, FOOD_GROUPS, LANGUAGES, MAX_COPIES, MAX_NAME_LENGTH, MAX_PHOTOS_PER_MESSAGE, MICROS, MUSCLES, MUSCLE_ROLES, PROFILE_RANGES, SEXES,
 } from "./vocab.ts";
 import { MAX_TIP_NUTRIENTS, TIP_IDS } from "./tips.ts";
+import { BARCODE } from "./products.ts";
 
 // Request bodies the API accepts. Each schema's parsed output (defaults filled in)
 // is exported as a type of the same name.
@@ -326,3 +327,22 @@ export type HealthChatInput = z.input<typeof HealthChatInput>;
 /** Adding a suggestion, as found or as the person edited it. */
 export const SuggestionAcceptInput = z.object({ fact: FactDraftInput.optional() });
 export type SuggestionAcceptInput = z.input<typeof SuggestionAcceptInput>;
+
+/** Logging scanned products (2026-12-07 barcode design): one entry, each product at the portion picked. */
+export const ProductLogInput = z.object({
+  /** Made on the phone, so logging again after a lost reply stores one entry. */
+  id: z.uuid(),
+  date: IsoDate,
+  items: z
+    .array(
+      z.object({
+        barcode: z.string().regex(BARCODE),
+        grams: z.number().positive().max(5000),
+        /** The portion as shown, in the app's language, e.g. "1 pot (170 g)". */
+        quantity: z.string().trim().min(1).max(100),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+export type ProductLogInput = z.infer<typeof ProductLogInput>;

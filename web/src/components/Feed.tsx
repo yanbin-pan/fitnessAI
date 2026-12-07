@@ -310,11 +310,11 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
             </li>
           ) : item.kind === "entry" ? (
             <li key={`e-${item.entry.id}`}>
-              {/* A quick tap from the frequent items gets the same Undo as a reply's entry (2026-11-02). */}
+              {/* A quick tap from the frequent items, or a barcode scan, gets the same Undo as a reply's entry (2026-11-02). */}
               <EntryCard
                 entry={item.entry}
                 onEdit={onEdit}
-                onUndo={onUndo && item.entry.source === "regular" ? () => onUndo([item.entry.id]) : undefined}
+                onUndo={onUndo && (item.entry.source === "regular" || item.entry.source === "barcode") ? () => onUndo([item.entry.id]) : undefined}
               />
             </li>
           ) : (

@@ -13,6 +13,8 @@ export type { Reaction } from "../../shared/src/reactions.ts";
 export { DOUBT_REACTIONS } from "../../shared/src/reactions.ts";
 export { PORTIONS, portionLabel, scaleExercise, scaleFood } from "../../shared/src/portion.ts";
 export { COMPANION_THRIVE_DAYS } from "../../shared/src/companions.ts";
+export { BARCODE, productItem } from "../../shared/src/products.ts";
+export type { Product, ProductNutrients } from "../../shared/src/products.ts";
 export { ALCOHOL_WEEK_GUIDE, KCAL_PER_UNIT, isDrink } from "../../shared/src/alcohol.ts";
 export type { AlcoholStatus, AlcoholWeek, DrinkTotal } from "../../shared/src/alcohol.ts";
 export { ADDED_SUGARS_MAX_G, SATURATED_FAT_MAX_G, fatSugarDay } from "../../shared/src/fatsugar.ts";

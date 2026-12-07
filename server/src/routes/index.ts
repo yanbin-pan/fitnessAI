@@ -8,6 +8,7 @@ import { registerInsightRoutes } from "./insights.ts";
 import { registerMemoryRoutes } from "./memories.ts";
 import { registerMessageRoutes } from "./messages.ts";
 import { registerPhotoRoutes } from "./photos.ts";
+import { registerProductRoutes } from "./products.ts";
 import { registerProfileRoutes } from "./profile.ts";
 import { registerRecordRoutes } from "./records.ts";
 import { registerFrequentRoutes } from "./frequent.ts";
@@ -28,4 +29,5 @@ export function registerRoutes(app: FastifyInstance, deps: AppDeps): void {
   registerRecordRoutes(app, deps);
   registerTipRoutes(app, deps);
   registerMemoryRoutes(app, deps);
+  registerProductRoutes(app, deps);
 }
