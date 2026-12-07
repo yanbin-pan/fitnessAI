@@ -273,11 +273,19 @@ function List({ view, onEdit, onAdd }: { view: FrequentView; onEdit: (item: Freq
   );
 }
 
-export function FrequentSheet({ featured, onClose }: { featured: readonly Activity[]; onClose: () => void }) {
+/** `editId` opens that pinned item's editor straight away (the pencil in an item's details, 2026-12-07). */
+export function FrequentSheet({ featured, editId, onClose }: { featured: readonly Activity[]; editId?: string; onClose: () => void }) {
   const t = useT();
   const client = useQueryClient();
   const frequent = useFrequent();
   const [editing, setEditing] = useState<Draft | null>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !editId || !frequent.data) return;
+    opened.current = true;
+    const item = frequent.data.items.find((i) => i.id === editId);
+    if (item) setEditing(draftOf(item));
+  }, [editId, frequent.data]);
   const [leaving, leave] = useLeaving(onClose);
   // What changed here shows behind the quick button once the sheet closes.
   const close = () => {

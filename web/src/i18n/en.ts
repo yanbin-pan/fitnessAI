@@ -261,7 +261,12 @@ export const en = {
   quick: {
     unpin: "Remove",
     hide: "Hide",
-    swipeHint: "Swipe left to remove",
+    swipeHint: "Hold for details · swipe left to remove",
+    portion: "Portion",
+    editSaved: "Edit saved item",
+    back: "Back",
+    logPortion: (kcal?: string) => (kcal ? `Log · ${kcal}` : "Log"),
+    details: (name: string) => `Details of ${name}`,
     open: "Quick log",
     items: "Frequent items",
     matches: "Matching frequent items",

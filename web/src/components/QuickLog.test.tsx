@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { QuickItem } from "../shared.ts";
@@ -115,5 +115,40 @@ describe("Composer: quick log", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Porridge/ }));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Porridge");
     expect(screen.getByText("Logged 2 times in 4 weeks")).toBeInTheDocument();
+  });
+
+  it("shows what is in an item when it is held, and logs the portion picked", async () => {
+    const view = {
+      items: [{ id: "11111111-1111-4111-8111-111111111111", kind: "meal", name: "Porridge", foods: regular().foods, exercises: [], kcal: 300, slot: "morning", source_key: null, times_logged: 2, logged_today: false }],
+      suggestions: [],
+    };
+    const fetch = mockFetch((url) => (url === "/api/frequent" ? jsonResponse(view) : jsonResponse({ entry: entry(), day: dayView() }, 201)));
+    renderWithProviders(<Composer date="2026-10-03" quick={ITEMS} quickOn />);
+    await userEvent.click(screen.getByRole("button", { name: "Quick log" }));
+    // A right-click (or a long press, which ends in the same menu event on a phone) opens the details without logging.
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Log Porridge, 420 kcal" }));
+    const details = await screen.findByRole("region", { name: "Details of Porridge" });
+    expect(await screen.findByText("1 bowl")).toBeInTheDocument();
+    expect(details.textContent).toContain("P 10 · C 50 · F 6");
+    expect(fetch.mock.calls.some(([u]) => String(u).endsWith("/log"))).toBe(false);
+    await userEvent.click(screen.getByRole("radio", { name: "½×" }));
+    expect(screen.getByText("½ × 1 bowl")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log · 150 kcal" }));
+    await waitFor(() => expect(fetch.mock.calls.some(([u]) => u === "/api/frequent/11111111-1111-4111-8111-111111111111/log")).toBe(true));
+    const [, init] = fetch.mock.calls.find(([u]) => String(u).endsWith("/log"))!;
+    expect(JSON.parse(String(init?.body)).scale).toBe(0.5);
+    expect(await screen.findByText("Logged ½ × Porridge")).toBeInTheDocument();
+  });
+
+  it("opens a held pinned item's editor from its pencil", async () => {
+    mockFetch(() => jsonResponse({
+      items: [{ id: "11111111-1111-4111-8111-111111111111", kind: "meal", name: "Porridge", foods: regular().foods, exercises: [], kcal: 300, slot: "morning", source_key: null, times_logged: 2, logged_today: false }],
+      suggestions: [],
+    }));
+    renderWithProviders(<Composer date="2026-10-03" quick={ITEMS} quickOn />);
+    await userEvent.click(screen.getByRole("button", { name: "Quick log" }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Log Porridge, 420 kcal" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit saved item" }));
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Porridge");
   });
 });

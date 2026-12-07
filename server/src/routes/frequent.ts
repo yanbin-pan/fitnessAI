@@ -8,7 +8,7 @@ import { getEntry, insertEntry } from "../log/entries.ts";
 import { getProfile } from "../profile/profile.ts";
 import { deleteFrequent, frequentView, getFrequent, saveFrequent } from "../regulars/frequent.ts";
 import { FREQUENT_KEY_PREFIX, analyseRegulars } from "../regulars/regulars.ts";
-import { FrequentInput, RegularLogInput, slotOf } from "../shared.ts";
+import { FrequentInput, RegularLogInput, scaleExercise, scaleFood, slotOf } from "../shared.ts";
 import type { EntryResult, FrequentItem, FrequentView } from "../shared.ts";
 import { todayIn } from "../time.ts";
 import { parseBody } from "./http.ts";
@@ -88,8 +88,8 @@ export function registerFrequentRoutes(app: FastifyInstance, appDeps: AppDeps): 
           source: "regular",
           message_id: null,
           regular_key: `${FREQUENT_KEY_PREFIX}${item.id}`,
-          foods: item.foods.map(foodData),
-          exercises: item.exercises.map((x) => exerciseData(x, day.weight_kg_used)),
+          foods: item.foods.map((f) => foodData(scaleFood(f, input.scale))),
+          exercises: item.exercises.map((x) => exerciseData(scaleExercise(x, input.scale), day.weight_kg_used)),
         }, nowIso);
       });
       reply.code(201);

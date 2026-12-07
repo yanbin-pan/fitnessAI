@@ -235,7 +235,12 @@ export const lt: Messages = {
   quick: {
     unpin: "Pašalinti",
     hide: "Slėpti",
-    swipeHint: "Braukite kairėn, kad pašalintumėte",
+    swipeHint: "Palaikykite, kad matytumėte detales · braukite kairėn, kad pašalintumėte",
+    portion: "Porcija",
+    editSaved: "Redaguoti išsaugotą",
+    back: "Atgal",
+    logPortion: (kcal?: string) => (kcal ? `Įrašyti · ${kcal}` : "Įrašyti"),
+    details: (name: string) => `Detalės: ${name}`,
     open: "Greitas įrašas",
     items: "Mėgstami",
     matches: "Atitinkantys mėgstami",
