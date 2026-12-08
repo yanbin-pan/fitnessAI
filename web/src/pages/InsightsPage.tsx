@@ -8,9 +8,9 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import type { IconName } from "../icons/paths.ts";
-import { useInsightReport, useInsights, useInsightsHistory } from "../queries.ts";
+import { useInsightReport, useInsights, useInsightsHistory, useInsightsOverview } from "../queries.ts";
 import type { FindingSeverity, InsightFinding, InsightGoal, InsightGoalKind, InsightPayload, InsightReport, InsightStats, NutrientStat, RecoveryStatus, WeekPoint } from "../shared.ts";
-import { InsightsTrends } from "./InsightsTrends.tsx";
+import { Discoveries, PastReports, ReportHero, ShapeCard, YearGrid } from "./InsightsOverview.tsx";
 
 // The weekly analysis (2026-10-06 design §3.4), with colour and icons and every past week kept (2026-11-01 insights
 // history design). Severity always travels with its word or its own icon: the colour repeats it, never carries it alone.
@@ -480,99 +480,107 @@ function WeekStepper({ payload, weeks, onPick, nextUpdate }: { payload: InsightP
   );
 }
 
-function Tabs({ tab, onTab }: { tab: "week" | "trends"; onTab: (tab: "week" | "trends") => void }) {
-  const t = useT();
-  const item = (id: "week" | "trends", icon: IconName, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === id}
-      onClick={() => onTab(id)}
-      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${tab === id ? "well-tint tint-green" : "text-muted"}`}
-    >
-      <Icon name={icon} size={15} />
-      {label}
-    </button>
-  );
-  return (
-    <div role="tablist" aria-label={t.insights.tabs.label} className="pressed flex gap-1 rounded-full p-1">
-      {item("week", "calendar_month", t.insights.tabs.week)}
-      {item("trends", "monitoring", t.insights.tabs.trends)}
-    </div>
-  );
+const SEEN_KEY = "insights-report-seen";
+
+function seenReport(): string | null {
+  try {
+    return localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function InsightsPage() {
   const t = useT();
   const insights = useInsights();
-  const [tab, setTab] = useState<"week" | "trends">("week");
-  const [picked, setPicked] = useState<string | null>(null);
+  const overview = useInsightsOverview();
+  // null: the overview; a week: that week's report.
+  const [reading, setReading] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string | null>(seenReport);
   const view = insights.data;
   const latest = view?.insight ?? null;
   const hasReports = view !== undefined && view.status !== "collecting" && latest !== null;
   const history = useInsightsHistory(hasReports ? (latest?.generated_at ?? null) : null);
-  const past = useInsightReport(picked !== null && picked !== latest?.week_start ? picked : null);
+  const isPast = reading !== null && reading !== latest?.week_start;
+  const past = useInsightReport(isPast ? reading : null);
   if (insights.error instanceof ApiError && insights.error.code === "no_profile") return <SetupPrompt />;
 
-  const reportWeeks = history.data?.reports.map((r) => r.week_start) ?? [];
+  const reports = history.data?.reports ?? [];
+  const reportWeeks = reports.map((r) => r.week_start);
   // Older reports come from the list; the newest is the one the tab already has (it may be the numbers alone).
-  const shown: InsightPayload | null = picked !== null && picked !== latest?.week_start ? (past.data ?? null) : latest;
-  const isPast = picked !== null && picked !== latest?.week_start;
+  const shown: InsightPayload | null = isPast ? (past.data ?? null) : latest;
+  const newest = reports[0] ?? null;
+  const days = overview.data?.days ?? [];
   const open = (week: string) => {
-    setPicked(week === latest?.week_start ? null : week);
-    setTab("week");
+    setReading(week);
+    if (week === latest?.week_start) {
+      setSeen(week);
+      try {
+        localStorage.setItem(SEEN_KEY, week);
+      } catch {
+        // Private mode: the glow just comes back next time.
+      }
+    }
+    window.scrollTo?.({ top: 0 });
+  };
+  const back = () => {
+    setReading(null);
     window.scrollTo?.({ top: 0 });
   };
 
   return (
     <main className="mx-auto max-w-xl px-4 pb-28 pt-[calc(env(safe-area-inset-top)_+_1rem)]">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{t.insights.title}</h1>
-        {hasReports && (
-          <Tabs
-            tab={tab}
-            onTab={(next) => {
-              setTab(next);
-              window.scrollTo?.({ top: 0 });
-            }}
-          />
+        {reading !== null ? (
+          <button type="button" onClick={back} className="tap -ml-1 flex items-center gap-1 text-sm font-semibold text-accent-ink">
+            <Icon name="chevron_left" size={20} />
+            {t.insights.overview.back}
+          </button>
+        ) : (
+          <h1 className="text-2xl font-bold tracking-tight">{t.insights.title}</h1>
         )}
       </div>
       {!view ? (
         <p className={`mt-4 text-sm ${insights.isError ? "text-danger" : "text-muted"}`} role={insights.isError ? "alert" : undefined}>
           {insights.isError ? t.insights.loadFailed : t.common.loading}
         </p>
-      ) : view.status === "collecting" ? (
-        <section className="raised mt-4 rounded-3xl p-4">
-          <p className="flex items-center gap-2 font-medium">
-            <Well tint="tint-green" icon="monitoring" />
-            {t.insights.collectingTitle}
-          </p>
-          <p className="mt-1 text-sm text-muted">{t.insights.collecting(view.required_days)}</p>
-          <Progress value={view.data_days} max={view.required_days} />
-        </section>
-      ) : tab === "trends" && history.data ? (
-        <InsightsTrends history={history.data} current={shown?.week_start ?? null} onOpen={open} />
+      ) : reading !== null ? (
+        <>
+          {shown && <WeekStepper payload={shown} weeks={reportWeeks} onPick={open} nextUpdate={isPast ? null : view.next_update} />}
+          {isPast && (
+            <p className="mt-3">
+              <span className="well-tint tint-slate rounded-full px-2.5 py-1 text-xs font-semibold">{t.insights.pastReport}</span>
+            </p>
+          )}
+          {isPast && !past.data && <p className="mt-4 text-sm text-muted">{past.isError ? t.insights.loadFailed : t.common.loading}</p>}
+          {shown && <Report report={shown.report} stats={shown.stats} previous={shown.previous} />}
+        </>
       ) : (
         <>
-          {view.status === "pending" && !isPast && (
+          {view.status === "collecting" && (
+            <section className="raised mt-4 rounded-3xl p-4">
+              <p className="flex items-center gap-2 font-medium">
+                <Well tint="tint-green" icon="monitoring" />
+                {t.insights.collectingTitle}
+              </p>
+              <p className="mt-1 text-sm text-muted">{t.insights.collecting(view.required_days)}</p>
+              <Progress value={view.data_days} max={view.required_days} />
+            </section>
+          )}
+          {view.status === "pending" && (
             <p role="status" className="raised-sm mt-3 flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm">
               <span aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent motion-reduce:animate-none" />
               {latest ? t.insights.updating : t.insights.pendingFirst}
             </p>
           )}
-          {view.status === "off" && !isPast && <p className="mt-3 px-1 text-xs text-muted">{t.insights.off}</p>}
-          {shown && <WeekStepper payload={shown} weeks={reportWeeks} onPick={open} nextUpdate={isPast ? null : view.next_update} />}
-          {isPast && (
-            <p className="mt-3 flex items-center justify-between gap-2">
-              <span className="well-tint tint-slate rounded-full px-2.5 py-1 text-xs font-semibold">{t.insights.pastReport}</span>
-              <button type="button" onClick={() => setPicked(null)} className="text-xs font-semibold text-accent-ink">
-                {t.insights.backToLatest}
-              </button>
-            </p>
-          )}
-          {isPast && !past.data && <p className="mt-4 text-sm text-muted">{past.isError ? t.insights.loadFailed : t.common.loading}</p>}
-          {shown && <Report report={shown.report} stats={shown.stats} previous={shown.previous} />}
+          {view.status === "off" && <p className="mt-3 px-1 text-xs text-muted">{t.insights.off}</p>}
+          {hasReports && newest && <ReportHero report={newest} days={days} glowing={seen !== newest.week_start} onOpen={() => open(newest.week_start)} />}
+          {overview.data && overview.data.days.length > 0 && <YearGrid overview={overview.data} today={overview.data.days.at(-1)!.date} />}
+          {overview.data?.shape && <ShapeCard shape={overview.data.shape} />}
+          {overview.data && <Discoveries overview={overview.data} />}
+          {overview.isError && <p className="mt-4 px-1 text-sm text-muted">{t.insights.overview.loadFailed}</p>}
+          <PastReports reports={reports.slice(1)} days={days} onOpen={open} />
+          {hasReports && view.next_update && <p className="mt-4 px-2 text-center text-xs text-muted">{t.insights.nextReport(dayAndMonth(view.next_update, t))}</p>}
         </>
       )}
     </main>
