@@ -5,7 +5,9 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import type { IconName } from "../icons/paths.ts";
-import type { InsightSummary, InsightsOverview as Overview, OverviewDay, ShapeAxes } from "../shared.ts";
+import { Link } from "react-router";
+import { useInsightsWeather } from "../queries.ts";
+import type { InsightSummary, InsightsOverview as Overview, InsightsWeather, OverviewDay, ShapeAxes, TrainingPlan, WeatherKind, WeatherSky } from "../shared.ts";
 import { shortDate } from "./InsightsPage.tsx";
 
 // The Insights overview (2026-12-08 insights overview design, canvas "Picks v2" Overview v4): the new report as the hero,
@@ -499,17 +501,128 @@ function Drinks({ drinks }: { drinks: NonNullable<Overview["drinks"]> }) {
   );
 }
 
+const MIN_WEATHER_DAYS = 3;
+const KIND_HUE: Record<WeatherKind, string> = { sunny: "#c27a10", cloudy: "#7f8b9e", rain: "#3460b8", cold: "#6f9ad8" };
+const PLAN_COLOURS: Record<TrainingPlan, [string, string]> = { run: ["#f6d8c6", "#8a3a10"], gym: ["#d6e2f3", "#23498f"], rest: ["#dde3eb", "#55637a"], walk: ["#e6eec8", "#4a5e0c"] };
+
+function Sky({ sky }: { sky: WeatherSky }) {
+  const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
+  if (sky === "sun") {
+    return (
+      <svg {...common} stroke="#c27a10">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
+      </svg>
+    );
+  }
+  if (sky === "cloud") {
+    return (
+      <svg {...common} stroke="#7f8b9e">
+        <path d="M7 18a4 4 0 0 1 .5-8A5.5 5.5 0 0 1 18 11.5 3.5 3.5 0 0 1 17.5 18z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common} stroke={sky === "snow" ? "#6f9ad8" : "#3460b8"}>
+      <path d="M7 14a4 4 0 0 1 .5-8A5.5 5.5 0 0 1 18 7.5 3.5 3.5 0 0 1 17.5 14z" />
+      <path d={sky === "snow" ? "M9 18h.01M13 18h.01M17 18h.01M11 21h.01M15 21h.01" : "M9 17l-1 3M13 17l-1 3M17 17l-1 3"} />
+    </svg>
+  );
+}
+
+function Weather({ weather, failed }: { weather: InsightsWeather | undefined; failed: boolean }) {
+  const t = useT();
+  const w = t.insights.overview.weather;
+  if (failed && !weather) return <p className="mt-3 text-sm text-muted">{w.unavailable}</p>;
+  if (!weather) return <p className="mt-3 text-sm text-muted">{t.common.loading}</p>;
+  if (weather.status === "no_place") {
+    return (
+      <div className="mt-3">
+        <p className="text-sm font-bold">{w.setupTitle}</p>
+        <p className="mt-1 text-[13px] leading-snug text-muted">{w.setupBody}</p>
+        <Link to="/settings/region" className="raised-sm tap mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-accent-ink">
+          <Icon name="location_on" size={15} />
+          {w.setupAction}
+        </Link>
+      </div>
+    );
+  }
+  if (weather.status === "unavailable") return <p className="mt-3 text-sm text-muted">{w.unavailable}</p>;
+  const step = Math.max(5, Math.ceil(Math.max(...weather.buckets.map((b) => b.minutes), 1) / 11 / 5) * 5);
+  const title =
+    weather.rain_effect === null ? w.titles.none : weather.rain_effect <= -0.25 ? w.titles.rainLess : weather.rain_effect < -0.1 ? w.titles.rainBit : w.titles.rainSame;
+  const weekday = new Intl.DateTimeFormat(t.locale, { weekday: "short", timeZone: "UTC" });
+  const long = new Intl.DateTimeFormat(t.locale, { weekday: "long", timeZone: "UTC" });
+  const best = weather.ahead.find((d) => d.date === weather.best);
+  return (
+    <div className="mt-3">
+      <p className="text-sm font-bold">{title}</p>
+      <ul aria-label={w.byWeather} className="mt-2.5 flex flex-col gap-2">
+        {weather.buckets.map((b) => {
+          const enough = b.days >= MIN_WEATHER_DAYS;
+          const filled = enough ? Math.min(11, Math.round(b.minutes / step)) : 0;
+          return (
+            <li key={b.kind} className="grid grid-cols-[70px_1fr_40px] items-center gap-2 text-xs" aria-label={enough ? w.rowLabel(w.kinds[b.kind], b.minutes, b.days) : `${w.kinds[b.kind]}: ${w.tooFew}`}>
+              <span>{w.kinds[b.kind]}</span>
+              <span aria-hidden="true" className="flex gap-[3px]">
+                {Array.from({ length: 11 }, (_, i) => (
+                  <span key={i} className="h-3 w-3 rounded-[3px]" style={{ backgroundColor: i < filled ? KIND_HUE[b.kind] : "var(--nm-line)" }} />
+                ))}
+              </span>
+              <span aria-hidden="true" className="text-right font-mono text-[11px] font-semibold">{enough ? `${b.minutes}′` : "–"}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1.5 text-[10px] text-muted">{w.square(step, weather.days)}</p>
+      {weather.ahead.length > 0 && (
+        <>
+          <p className="mt-3 text-[13px] font-semibold">{w.ahead}</p>
+          <ul className="mt-2 grid grid-cols-7 gap-[5px]">
+            {weather.ahead.map((d) => {
+              const [bg, fg] = PLAN_COLOURS[d.plan];
+              const date = new Date(`${d.date}T00:00:00Z`);
+              return (
+                <li
+                  key={d.date}
+                  aria-label={`${long.format(date)}: ${w.skies[d.sky]}, ${d.tmax} °C, ${w.plans[d.plan]}`}
+                  className={`${d.date === weather.best ? "raised-sm" : "pressed"} flex flex-col items-center gap-1 rounded-xl py-2`}
+                >
+                  <span className="font-mono text-[10px] text-muted">{weekday.format(date)}</span>
+                  <Sky sky={d.sky} />
+                  <span className="font-mono text-[11px] font-semibold">{d.tmax}°</span>
+                  <span className="rounded-full px-1 text-[10px] font-semibold" style={{ backgroundColor: bg, color: fg }}>
+                    {w.plans[d.plan]}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2.5 text-xs leading-snug">{best ? w.bestDay(long.format(new Date(`${best.date}T00:00:00Z`)), best.tmax) : w.noBest}</p>
+        </>
+      )}
+      <p className="mt-2 text-[10px] text-muted">
+        {weather.place.name} ·{" "}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">
+          {w.source}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 const MIN_GAINS_WEEKS = 3;
 
 export function Discoveries({ overview }: { overview: Overview }) {
   const t = useT();
   const o = t.insights.overview;
+  const weather = useInsightsWeather();
   const tabs = [
     overview.gains.length >= MIN_GAINS_WEEKS ? { id: "gains" as const, label: o.gains.tab, dot: "#087a54", aside: o.gains.weeks(overview.gains.length) } : null,
+    { id: "weather" as const, label: o.weather.tab, dot: "#3460b8", aside: o.weather.window },
     overview.drinks ? { id: "drinks" as const, label: o.drinks.tab, dot: "#9a6a10", aside: o.drinks.window } : null,
   ].filter((x) => x !== null);
-  const [tab, setTab] = useState<"gains" | "drinks">("gains");
-  if (tabs.length === 0) return null;
+  const [tab, setTab] = useState<"gains" | "weather" | "drinks">("gains");
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   return (
     <Card title={o.discoveries} icon="lightbulb" tint="tint-violet" aside={current.aside}>
@@ -530,7 +643,13 @@ export function Discoveries({ overview }: { overview: Overview }) {
           ))}
         </div>
       )}
-      {current.id === "gains" ? <Gains weeks={overview.gains} /> : overview.drinks && <Drinks drinks={overview.drinks} />}
+      {current.id === "gains" ? (
+        <Gains weeks={overview.gains} />
+      ) : current.id === "weather" ? (
+        <Weather weather={weather.data} failed={weather.isError} />
+      ) : (
+        overview.drinks && <Drinks drinks={overview.drinks} />
+      )}
     </Card>
   );
 }

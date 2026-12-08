@@ -43,6 +43,8 @@ export const profile = sqliteTable("profile", {
   onboarding: text().notNull().default("show"),
   /** The person's local date of the last change of companion: it can change again 3 months on. */
   companion_changed_at: text(),
+  /** Where the weather on Insights comes from, as JSON; null until set (2026-12-08 insights weather design). */
+  place: text({ mode: "json" }),
   updated_at: text().notNull(),
 });
 

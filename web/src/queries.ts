@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "./api.ts";
 import { isLive } from "./coach/live.ts";
-import type { DaySummaries, DayView, HealthChatView, HealthView, InsightPayload, InsightsHistory, InsightsOverview, InsightsView, MarkerFoodView, ProfileView } from "./shared.ts";
+import type { DaySummaries, DayView, HealthChatView, HealthView, InsightPayload, InsightsHistory, InsightsOverview, InsightsView, InsightsWeather, Place, MarkerFoodView, ProfileView } from "./shared.ts";
 
 export const dayKey = (date: string) => ["day", date] as const;
 
@@ -99,4 +99,20 @@ export function useInsightReport(week: string | null) {
 /** The overview above the reports (2026-12-08 insights overview design): worked out from the log, no model call. */
 export function useInsightsOverview() {
   return useQuery({ queryKey: ["insights", "overview"], queryFn: () => api<InsightsOverview>("/api/insights/overview") });
+}
+
+/** Training by weather and the week ahead, for the place set in Settings. */
+export function useInsightsWeather() {
+  return useQuery({ queryKey: ["insights", "weather"], queryFn: () => api<InsightsWeather>("/api/insights/weather"), staleTime: 30 * 60 * 1000 });
+}
+
+/** Towns matching what was typed in Settings > Region. */
+export function usePlaceSearch(query: string, language: string) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: ["places", q, language],
+    queryFn: () => api<{ places: Place[] }>(`/api/places?q=${encodeURIComponent(q)}&lang=${language}`),
+    enabled: q.length >= 2,
+    staleTime: Infinity,
+  });
 }

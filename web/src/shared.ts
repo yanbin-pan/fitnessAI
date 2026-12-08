@@ -31,4 +31,4 @@ export type * from "../../shared/src/about.ts";
 export type * from "../../shared/src/api.ts";
 export { MAX_TIP_NUTRIENTS, TIP_IDS, tipsAllowedBy } from "../../shared/src/tips.ts";
 export type { SeenTip, TipId, TipVars, TipsView } from "../../shared/src/tips.ts";
-export type { CompanionInteractionInput, DocumentInput, TipSeenInput, ExerciseItemInput, About, FactDraftInput, FactInput, FoodItemInput, HealthChatInput, MessageInput, ObservationInput, Profile, ProfileInput } from "../../shared/src/schemas.ts";
+export type { CompanionInteractionInput, DocumentInput, TipSeenInput, ExerciseItemInput, About, FactDraftInput, FactInput, FoodItemInput, HealthChatInput, MessageInput, ObservationInput, Place, Profile, ProfileInput } from "../../shared/src/schemas.ts";

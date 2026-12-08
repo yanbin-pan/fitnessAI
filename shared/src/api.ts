@@ -3,7 +3,7 @@ import type { AlcoholWeek } from "./alcohol.ts";
 import type { Activity, BodyGoal, Drink, ExerciseCategory, EntrySource, FoodGroup, FrequentSlot, Muscle, MuscleRole } from "./vocab.ts";
 import type { CompanionStatus } from "./companions.ts";
 import type { NutrientSignals } from "./nutrients.ts";
-import type { ExerciseItemInput, FoodItemInput, MicroAmount, Profile } from "./schemas.ts";
+import type { ExerciseItemInput, FoodItemInput, MicroAmount, Place, Profile } from "./schemas.ts";
 import type { Reaction } from "./reactions.ts";
 
 // Shapes the API returns. The server builds them; the web app renders them.
@@ -457,6 +457,43 @@ export interface InsightsOverview {
   /** Null until there are at least 3 day-afters to compare. */
   drinks: DrinksEffect | null;
 }
+
+/** How a past day's weather is grouped on Insights: cold wins, then rain, then sun or cloud. */
+export type WeatherKind = "sunny" | "cloudy" | "rain" | "cold";
+export type WeatherSky = "sun" | "cloud" | "rain" | "snow";
+export type TrainingPlan = "run" | "gym" | "walk" | "rest";
+
+/** Average training minutes on the logged days of one kind of weather. */
+export interface WeatherBucket {
+  kind: WeatherKind;
+  days: number;
+  minutes: number;
+}
+
+/** One forecast day and the plan suggested for it. */
+export interface WeatherAhead {
+  date: string;
+  sky: WeatherSky;
+  tmax: number;
+  plan: TrainingPlan;
+}
+
+/** What GET /api/insights/weather returns (2026-12-08 insights weather design). */
+export type InsightsWeather =
+  | { status: "no_place" }
+  | { status: "unavailable"; place: Place }
+  | {
+      status: "ready";
+      place: Place;
+      /** Logged days in the window the buckets cover. */
+      days: number;
+      buckets: WeatherBucket[];
+      /** Rainy days' training minutes against dry days', as a share: -0.4 is 40% less. Null without 3 of each. */
+      rain_effect: number | null;
+      ahead: WeatherAhead[];
+      /** The forecast day that looks best to train outdoors; null when none is dry and mild. */
+      best: string | null;
+    };
 
 /** What GET /api/insights returns. */
 export interface InsightsView {

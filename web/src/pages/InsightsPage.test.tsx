@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { en } from "../i18n/index.tsx";
-import type { InsightReport, InsightStats, InsightsHistory, InsightsOverview, OverviewDay, WeekPoint } from "../shared.ts";
+import type { InsightReport, InsightStats, InsightsHistory, InsightsOverview, InsightsWeather, OverviewDay, WeekPoint } from "../shared.ts";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test/render.tsx";
 import { InsightsPage, loadWord, nutrientLevel } from "./InsightsPage.tsx";
 
@@ -75,11 +75,36 @@ const OVERVIEW: InsightsOverview = {
   },
 };
 
-/** The tab's addresses: this week, the overview, the history, and one past week. */
-function serve(view: unknown, overview: unknown = OVERVIEW) {
+const WEATHER: InsightsWeather = {
+  status: "ready",
+  place: { name: "London", country: "England, United Kingdom", latitude: 51.51, longitude: -0.13 },
+  days: 60,
+  buckets: [
+    { kind: "sunny", days: 20, minutes: 52 },
+    { kind: "cloudy", days: 25, minutes: 41 },
+    { kind: "rain", days: 13, minutes: 21 },
+    { kind: "cold", days: 2, minutes: 10 },
+  ],
+  rain_effect: -0.55,
+  ahead: [
+    { date: "2026-10-05", sky: "rain", tmax: 8, plan: "gym" },
+    { date: "2026-10-06", sky: "sun", tmax: 11, plan: "run" },
+    { date: "2026-10-07", sky: "cloud", tmax: 10, plan: "walk" },
+    { date: "2026-10-08", sky: "sun", tmax: 9, plan: "run" },
+    { date: "2026-10-09", sky: "rain", tmax: 7, plan: "rest" },
+    { date: "2026-10-10", sky: "cloud", tmax: 6, plan: "gym" },
+    { date: "2026-10-11", sky: "snow", tmax: 1, plan: "rest" },
+  ],
+  best: "2026-10-06",
+};
+
+/** The tab's addresses: this week, the overview, the weather, the history, and one past week. */
+function serve(view: unknown, overview: unknown = OVERVIEW, weather: unknown = { status: "no_place" }) {
   return mockFetch((url) =>
     url.endsWith("/api/insights/overview")
       ? jsonResponse(overview)
+      : url.endsWith("/api/insights/weather")
+        ? jsonResponse(weather)
       : url.endsWith("/api/insights/history")
         ? jsonResponse(HISTORY)
         : url.endsWith("/api/insights/2026-09-28")
@@ -209,12 +234,31 @@ describe("the overview", () => {
     expect(within(found).getByText("Protein").closest("li")).toHaveTextContent("−15%");
   });
 
-  it("leaves Discoveries out until there is enough to show", async () => {
+  it("shows only the weather until there is enough for gains and drinks, and asks for a town first", async () => {
     serve(ready, { ...OVERVIEW, gains: OVERVIEW.gains.slice(0, 2), drinks: null, shape: null });
     renderWithProviders(<InsightsPage />);
-    await screen.findByRole("region", { name: "Half a year" });
-    expect(screen.queryByRole("region", { name: "Discoveries" })).toBeNull();
+    const found = await screen.findByRole("region", { name: "Discoveries" });
+    expect(within(found).queryByRole("tab")).toBeNull();
+    expect(await within(found).findByRole("link", { name: "Add your town" })).toHaveAttribute("href", "/settings/region");
     expect(screen.queryByRole("region", { name: "Your week's shape" })).toBeNull();
+  });
+
+  it("shows training by weather and plans the week ahead", async () => {
+    serve(ready, OVERVIEW, WEATHER);
+    renderWithProviders(<InsightsPage />);
+    const found = await screen.findByRole("region", { name: "Discoveries" });
+    fireEvent.click(within(found).getByRole("tab", { name: "Weather" }));
+    expect(await within(found).findByText("Rain is your kryptonite")).toBeInTheDocument();
+    const rows = within(found).getByRole("list", { name: "Training minutes a day by weather" });
+    expect(within(rows).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual([
+      "Sunny: 52 minutes a day over 20 days",
+      "Cloudy: 41 minutes a day over 25 days",
+      "Rain: 21 minutes a day over 13 days",
+      "Cold <5°: not enough days yet",
+    ]);
+    expect(within(found).getByRole("listitem", { name: "Tuesday: sunny, 11 °C, Run" })).toHaveClass("raised-sm");
+    expect(found).toHaveTextContent("Tuesday looks best for training outside: dry and 11 °C.");
+    expect(found).toHaveTextContent("London · weather by Open-Meteo");
   });
 
   it("lists the older reports, which open on tap", async () => {

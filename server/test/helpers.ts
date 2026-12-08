@@ -7,6 +7,7 @@ import { openHealthDatabase } from "../src/health/store.ts";
 import { ProfileInput } from "../src/shared.ts";
 import type { Profile } from "../src/shared.ts";
 import type { ProductLookup } from "../src/products/off.ts";
+import type { WeatherSource } from "../src/weather/openMeteo.ts";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createVerifier } from "../src/auth/access.ts";
 import type { AccessConfig } from "../src/config.ts";
@@ -101,7 +102,7 @@ export const NOW = new Date("2026-10-03T12:00:00.000Z");
 /** The daily call caps the app ships with (2.2 §6): 200 for the owner, 60 for a guest. */
 export const TEST_CAPS = { owner: 200, guest: 60 };
 
-export async function testApp(opts: { now?: Date; webDist?: string | null; ai?: AiClient | null; coachBudgetMs?: number; callCaps?: { owner: number; guest: number }; metrics?: Metrics; streamKeepAliveMs?: number; logLines?: string[]; guests?: string[]; productLookup?: ProductLookup } = {}) {
+export async function testApp(opts: { now?: Date; webDist?: string | null; ai?: AiClient | null; coachBudgetMs?: number; callCaps?: { owner: number; guest: number }; metrics?: Metrics; streamKeepAliveMs?: number; logLines?: string[]; guests?: string[]; productLookup?: ProductLookup; weather?: WeatherSource } = {}) {
   const auth = await makeAccess("owner@example.com", opts.guests ?? []);
   const { dataDir, people, stores } = testPeople(auth.access.ownerEmail);
   const owner = stores[0];
@@ -116,6 +117,7 @@ export async function testApp(opts: { now?: Date; webDist?: string | null; ai?: 
     metrics: opts.metrics,
     streamKeepAliveMs: opts.streamKeepAliveMs,
     productLookup: opts.productLookup,
+    weather: opts.weather,
     logger: opts.logLines !== undefined,
     logStream: opts.logLines ? { write: (line: string) => void opts.logLines?.push(line) } : undefined,
   });

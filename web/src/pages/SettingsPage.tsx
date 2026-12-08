@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.ts";
 import type { ReactNode } from "react";
@@ -19,9 +19,9 @@ import {
 import { BodyFields, GoalFields, bodyFormFrom, bodyPatch, parseNumber, validateBody } from "../onboarding/body.tsx";
 import type { BodyErrors, BodyForm } from "../onboarding/body.tsx";
 import { effectiveTargets } from "../onboarding/plan.ts";
-import { useHealth, useProfile } from "../queries.ts";
+import { useHealth, usePlaceSearch, useProfile } from "../queries.ts";
 import { COMPANION_NAMES, FOCUSES, LANGUAGES, MAX_MEMORY_LENGTH, MAX_NAME_LENGTH, MEMORY_KINDS, PROFILE_RANGES, isTimeZone } from "../shared.ts";
-import type { About, MacroTargets, Memory, MemoryKind, MemoriesView, ProfileInput, ProfileView } from "../shared.ts";
+import type { About, Place, MacroTargets, Memory, MemoryKind, MemoriesView, ProfileInput, ProfileView } from "../shared.ts";
 import { THEMES, useTheme } from "../theme.ts";
 import { timeZoneGroups } from "../timezones.ts";
 
@@ -498,6 +498,7 @@ function RegionPage() {
   const t = useT();
   const { language, choose } = useI18n();
   const save = useProfileSave();
+  const client = useQueryClient();
   const profile = useProfile().data?.profile;
   const timezone = profile?.timezone ?? "";
   const groups = timeZoneGroups(timezone);
@@ -530,9 +531,73 @@ function RegionPage() {
               <input defaultValue={timezone} className={fieldClass} onBlur={(event) => isTimeZone(event.target.value.trim()) && save.mutate({ timezone: event.target.value.trim() })} />
             )}
           </label>
+          <CityField place={profile?.place ?? null} onPick={(place) => save.mutate({ place }, { onSuccess: () => void client.invalidateQueries({ queryKey: ["insights", "weather"] }) })} />
         </div>
       </Card>
     </Page>
+  );
+}
+
+/** A rough place for the weather on Insights: type a town, pick it from Open-Meteo's matches. */
+function CityField({ place, onPick }: { place: Place | null; onPick: (place: Place | null) => void }) {
+  const t = useT();
+  const { language } = useI18n();
+  const [typed, setTyped] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const search = usePlaceSearch(query, language);
+  const places = query.trim().length >= 2 ? (search.data?.places ?? []) : [];
+  return (
+    <div className="text-sm">
+      <label htmlFor="city">{t.settings.city}</label>
+      {place && (
+        <p className="mt-1.5 flex items-center gap-2">
+          <Icon name="location_on" size={16} />
+          <span className="flex-1 font-medium">
+            {place.name}
+            {place.country && <span className="font-normal text-muted"> · {place.country}</span>}
+          </span>
+          <button type="button" onClick={() => onPick(null)} className="text-xs font-semibold text-accent-ink">
+            {t.settings.cityClear}
+          </button>
+        </p>
+      )}
+      <input
+        id="city"
+        type="search"
+        value={typed}
+        placeholder={place ? t.settings.cityChange : t.settings.cityPlaceholder}
+        autoComplete="off"
+        className={fieldClass}
+        onChange={(event) => setTyped(event.target.value)}
+      />
+      {search.isError && <p className="mt-1 text-xs text-danger">{t.settings.citySearchFailed}</p>}
+      {places.length > 0 && (
+        <ul aria-label={t.settings.cityMatches} className="mt-1.5 flex flex-col">
+          {places.map((p) => (
+            <li key={`${p.latitude},${p.longitude}`}>
+              <button
+                type="button"
+                className="tap flex min-h-10 w-full flex-col justify-center rounded-xl px-2 py-1 text-left"
+                onClick={() => {
+                  onPick(p);
+                  setTyped("");
+                  setQuery("");
+                }}
+              >
+                <span className="font-medium">{p.name}</span>
+                <span className="w-full truncate text-xs text-muted">{p.country}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {query.trim().length >= 2 && search.isSuccess && places.length === 0 && <p className="mt-1 text-xs text-muted">{t.settings.cityNone}</p>}
+      <p className="mt-1.5 text-xs text-muted">{t.settings.cityHint}</p>
+    </div>
   );
 }
 
