@@ -73,6 +73,8 @@ export const entries = sqliteTable(
     deleted_at: text(),
     /** Set when a regular was logged with a tap: the entry counts towards that regular whatever its items. */
     regular_key: text(),
+    /** After a merge by hand (2026-12-08): what Undo puts back, until the card is changed again. */
+    merge_undo: text({ mode: "json" }).$type<EntryBefore>(),
     created_at: text().notNull(),
     updated_at: text().notNull(),
   },

@@ -63,6 +63,9 @@ export const zh: Messages = {
     title: "运动",
     details: (sport) => `${sport}详情`,
     minutes: (n) => `${n} 分钟`,
+    merged: "已合并",
+    mergeFailed: "无法合并，请重试。",
+    undoFailed: "无法撤销合并。",
   },
   entry: {
     burned: (kcal) => `消耗 ${kcal} 千卡`,

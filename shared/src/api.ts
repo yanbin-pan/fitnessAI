@@ -119,6 +119,8 @@ export interface DayView {
   entries: Entry[];
   /** Entries that this day's coach replies created or changed but that are dated another day (back-dated); shown with their reply, never counted in this day's totals. */
   linked_entries: Entry[];
+  /** Cards in this day's chat whose entry was merged into another card (2026-12-08): the chat leaves them out. */
+  merged?: string[];
   messages: ChatMessage[];
   /** The editor's featured activities for this person: their four most-logged over the 60 days ending on this day, filled from a starter set (spec §11.1). */
   featured: Activity[];

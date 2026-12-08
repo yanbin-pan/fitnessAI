@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { days } from "../db/schema.ts";
 import type { Sql } from "../db/types.ts";
-import { getEntry, listEntries } from "../log/entries.ts";
+import { getEntry, listEntries, mergedAway } from "../log/entries.ts";
 import { listMessages } from "../messages/messages.ts";
 import { COMPANION_LOOKBACK_DAYS, addDays, alcoholWeek, companionStatus, daysBetween } from "../shared.ts";
 import type { Activity, DaySummary, DayView, Entry, MacroTargets, Profile, Totals } from "../shared.ts";
@@ -107,6 +107,8 @@ export function buildDayView(sql: Sql, profile: Profile, date: string, today: st
   const onThisDay = new Set(list.map((e) => e.id));
   const linkedIds = [...new Set(messages.flatMap((m) => m.cards.filter((c) => c.type === "entry" && !onThisDay.has(c.id)).map((c) => c.id)))];
   const linked = linkedIds.map((id) => getEntry(sql, id)).filter((e): e is Entry => e !== null);
+  const found = new Set(linked.map((e) => e.id));
+  const merged = mergedAway(sql, linkedIds.filter((id) => !found.has(id)));
   const t = adjustTargets(baseOf(snapshot), snapshot.add_back_pct, snapshot.weight_kg_used, summarizeWorkouts(list));
   // The 7 days ending on a day, as the nutrient signals: the day's own drinks are part of its week.
   const alcoholOn = (end: string) => alcoholWeek(end, (day) => (day === date ? list : listEntries(sql, day)).flatMap((entry) => entry.foods));
@@ -118,6 +120,7 @@ export function buildDayView(sql: Sql, profile: Profile, date: string, today: st
     totals: sumTotals(list),
     entries: list,
     linked_entries: linked,
+    merged,
     messages,
     featured: featuredActivities(sql, date, starter),
     quick: date === today ? quickNow(sql, today, profile.timezone, nowIso) : [],

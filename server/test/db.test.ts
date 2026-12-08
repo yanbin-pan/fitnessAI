@@ -41,7 +41,7 @@ function migrationsUpTo(count: number): string {
   return folder;
 }
 
-const ENTRY_COLUMNS = "id, date, logged_at, source, message_id, external_id, merged_into_entry_id, edited, deleted_at, regular_key, created_at, updated_at";
+const ENTRY_COLUMNS = "id, date, logged_at, source, message_id, external_id, merged_into_entry_id, edited, deleted_at, regular_key, merge_undo, created_at, updated_at";
 
 /** Rebuilds `entries` the way drizzle-kit does when a column change needs a new table. */
 const rebuildEntries = () => migrationsWith("0001_rebuild", [
@@ -49,7 +49,7 @@ const rebuildEntries = () => migrationsWith("0001_rebuild", [
   `CREATE TABLE __new_entries (
   id text PRIMARY KEY NOT NULL, date text NOT NULL, logged_at text NOT NULL, source text NOT NULL,
   message_id text, external_id text, merged_into_entry_id text, edited integer DEFAULT false NOT NULL,
-  deleted_at text, regular_key text, created_at text NOT NULL, updated_at text NOT NULL
+  deleted_at text, regular_key text, merge_undo text, created_at text NOT NULL, updated_at text NOT NULL
 );`,
   `INSERT INTO __new_entries(${ENTRY_COLUMNS}) SELECT ${ENTRY_COLUMNS} FROM entries;`,
   "DROP TABLE entries;",

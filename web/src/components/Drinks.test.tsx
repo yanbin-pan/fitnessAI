@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { dayView, entry, foodItem } from "../test/fixtures.ts";
 import type { AlcoholWeek } from "../shared.ts";
+import { QueryWrapper } from "../test/render.tsx";
 import { ActivitiesCard } from "./ActivitiesCard.tsx";
 import { Summary } from "./Summary.tsx";
 
@@ -38,7 +39,7 @@ describe("drinks on Today", () => {
   });
 
   it("give a badge only to the kinds had on the day, with how many and their units, and the week as a pill", () => {
-    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={() => {}} />);
+    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={() => {}} />, { wrapper: QueryWrapper });
     expect(screen.getByRole("button", { name: "Beer: 2 today, 4.6 units" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Wine: 1 today, 2.3 units" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Cocktail/ })).toBeNull();
@@ -46,7 +47,7 @@ describe("drinks on Today", () => {
   });
 
   it("open the week behind the pill: against the guide, day by day and by drink", async () => {
-    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={() => {}} />);
+    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={() => {}} />, { wrapper: QueryWrapper });
     const pill = screen.getByRole("button", { name: /Alcohol, last 7 days/ });
     await userEvent.click(pill);
     expect(pill).toHaveAttribute("aria-expanded", "true");
@@ -60,7 +61,7 @@ describe("drinks on Today", () => {
 
   it("open a kind's drinks of the day, with the alcohol's own calories, and edit their entry", async () => {
     const onEdit = vi.fn();
-    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={onEdit} />);
+    render(<ActivitiesCard view={dayView({ entries: [pub, dinner], alcohol: week })} onEdit={onEdit} />, { wrapper: QueryWrapper });
     await userEvent.click(screen.getByRole("button", { name: /Beer: 2 today/ }));
     const panel = screen.getByRole("region", { name: "Beer today" });
     expect(within(panel).getAllByText("Lager")).toHaveLength(2);
@@ -70,7 +71,7 @@ describe("drinks on Today", () => {
   });
 
   it("show the pill on a day with no drinks of its own while the week has some, and nothing when it has none", () => {
-    const { rerender } = render(<ActivitiesCard view={dayView({ entries: [], alcohol: week })} onEdit={() => {}} />);
+    const { rerender } = render(<ActivitiesCard view={dayView({ entries: [], alcohol: week })} onEdit={() => {}} />, { wrapper: QueryWrapper });
     expect(screen.getByRole("button", { name: /Alcohol, last 7 days/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /today/ })).toBeNull();
     rerender(<ActivitiesCard view={dayView({ entries: [], alcohol: null })} onEdit={() => {}} />);

@@ -72,6 +72,11 @@ export const UpdateEntryInput = z.strictObject({
 });
 export type UpdateEntryInput = z.infer<typeof UpdateEntryInput>;
 
+export const MergeEntriesInput = z.strictObject({
+  entry_ids: z.array(z.string()).describe("The ids of the entries to combine into one card, from the context block; two or more, all on one day"),
+});
+export type MergeEntriesInput = z.infer<typeof MergeEntriesInput>;
+
 export const RememberInput = z.strictObject({
   kind: z.enum(MEMORY_KINDS).describe("preference: likes and dislikes; routine: when and how they usually eat or train; plan: something coming up, with until; training: notes on their training, body or progress; commitment: something they decided to do"),
   text: z.string().max(MAX_MEMORY_LENGTH).describe("One short sentence in the app's language (reply_language), about them in the third person, e.g. 'Half marathon on 12 April'"),
@@ -129,6 +134,13 @@ export const COACH_TOOLS: AiTool[] = [
       "Correct an entry that is already logged by replacing all of its items. Send the complete corrected list, including the items that did not change.",
     strict: false,
     input_schema: strictJsonSchema(UpdateEntryInput) as AiTool["input_schema"],
+  },
+  {
+    name: "merge_entries",
+    description:
+      "Combine logged entries into one card when the person asks, e.g. several gym exercises into one session. Items are kept as they are; the earliest entry's time is used.",
+    strict: false,
+    input_schema: strictJsonSchema(MergeEntriesInput) as AiTool["input_schema"],
   },
 ];
 

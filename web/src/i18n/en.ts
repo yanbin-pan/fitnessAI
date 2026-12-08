@@ -80,6 +80,9 @@ export const en = {
     title: "Activity",
     details: (sport: string) => `${sport} details`,
     minutes: (n: number) => `${n} min`,
+    merged: "Merged",
+    mergeFailed: "Couldn't merge those. Try again.",
+    undoFailed: "Couldn't undo the merge.",
   },
   entry: {
     burned: (kcal: number) => `${kcal} kcal burned`,

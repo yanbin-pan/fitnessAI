@@ -180,8 +180,8 @@ function ReactionBadge({ emoji, speaker }: { emoji: string; speaker?: Speaker })
 }
 
 function Bubble({
-  message, entries, date, today, onRetry, onEdit, onUndo, retrying, speaker, newest,
-}: { message: ChatMessage; entries: Map<string, Entry>; date: string; today: string; newest: string | null } & Pick<FeedProps, "onRetry" | "onEdit" | "onUndo" | "retrying" | "speaker">) {
+  message, entries, merged, date, today, onRetry, onEdit, onUndo, retrying, speaker, newest,
+}: { message: ChatMessage; entries: Map<string, Entry>; merged: ReadonlySet<string>; date: string; today: string; newest: string | null } & Pick<FeedProps, "onRetry" | "onEdit" | "onUndo" | "retrying" | "speaker">) {
   const t = useT();
   if (message.role === "user") {
     // An older server may not send photo_ids yet.
@@ -239,6 +239,8 @@ function Bubble({
       {message.text && speaker && newest === message.id && <HoldHint speaker={speaker} />}
       {message.cards.map((card) => {
         const entry = entries.get(card.id);
+        // Merged into another card (2026-12-08): that card shows its items, so this one simply goes.
+        if (!entry && merged.has(card.id)) return null;
         if (!entry) {
           return (
             <p key={card.id} className="text-xs text-muted">
@@ -268,6 +270,8 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
   // A card can point at an entry dated another day (back-dated), which travels in linked_entries.
   // (An older server does not send the field yet.)
   const entries = new Map([...view.entries, ...(view.linked_entries ?? [])].map((e) => [e.id, e]));
+  // An older server sends no merged list.
+  const merged = new Set(view.merged ?? []);
   // Only today and the CHAT_WINDOW_DAYS before it keep their conversation (spec §6.6): say so on an older day.
   const open = chatOpen(view.date, view.today);
   const note =
@@ -319,7 +323,7 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
             </li>
           ) : (
             <li key={`m-${item.message.id}`}>
-              <Bubble message={item.message} entries={entries} date={view.date} today={view.today} onRetry={onRetry} onEdit={onEdit} onUndo={onUndo} retrying={retrying} speaker={speaker} newest={newest} />
+              <Bubble message={item.message} entries={entries} merged={merged} date={view.date} today={view.today} onRetry={onRetry} onEdit={onEdit} onUndo={onUndo} retrying={retrying} speaker={speaker} newest={newest} />
             </li>
           ),
         )}

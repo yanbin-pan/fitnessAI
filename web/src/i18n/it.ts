@@ -63,6 +63,9 @@ export const it: Messages = {
     title: "Attività",
     details: (sport) => `Dettagli: ${sport}`,
     minutes: (n) => `${n} min`,
+    merged: "Uniti",
+    mergeFailed: "Non sono riuscito a unirli. Riprova.",
+    undoFailed: "Non sono riuscito ad annullare l’unione.",
   },
   entry: {
     burned: (kcal) => `${kcal} kcal bruciate`,

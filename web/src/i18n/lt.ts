@@ -63,6 +63,9 @@ export const lt: Messages = {
     title: "Aktyvumas",
     details: (sport) => `${sport}: išsamiau`,
     minutes: (n) => `${n} min.`,
+    merged: "Sujungta",
+    mergeFailed: "Nepavyko sujungti. Bandykite dar kartą.",
+    undoFailed: "Nepavyko atšaukti sujungimo.",
   },
   entry: {
     burned: (kcal) => `sudeginta ${kcal} kcal`,

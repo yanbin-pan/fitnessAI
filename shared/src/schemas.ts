@@ -102,6 +102,16 @@ export const EntryCopyInput = z.object({
 });
 export type EntryCopyInput = z.infer<typeof EntryCopyInput>;
 
+/** Merging logged entries into one card by hand (2026-12-08): the earliest keeps its id and takes every item. */
+export const EntryMergeInput = z.object({
+  ids: z
+    .array(z.string().min(1).max(100))
+    .min(2)
+    .max(MAX_COPIES)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "Each entry once" }),
+});
+export type EntryMergeInput = z.infer<typeof EntryMergeInput>;
+
 export const EntryPatch = z.object(items).refine(hasItems, NEEDS_ITEMS);
 export type EntryPatch = z.infer<typeof EntryPatch>;
 

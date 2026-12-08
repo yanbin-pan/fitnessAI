@@ -63,6 +63,9 @@ export const de: Messages = {
     title: "Aktivität",
     details: (sport) => `${sport}: Details`,
     minutes: (n) => `${n} Min.`,
+    merged: "Zusammengeführt",
+    mergeFailed: "Zusammenführen fehlgeschlagen. Versuch es noch einmal.",
+    undoFailed: "Zusammenführen konnte nicht rückgängig gemacht werden.",
   },
   entry: {
     burned: (kcal) => `${kcal} kcal verbrannt`,

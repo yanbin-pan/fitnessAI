@@ -65,6 +65,9 @@ export const fr: Messages = {
     title: "Activité",
     details: (sport) => `Détails\u202f: ${sport}`,
     minutes: (n) => `${n} min`,
+    merged: "Fusionnés",
+    mergeFailed: "Impossible de les fusionner. Réessayez.",
+    undoFailed: "Impossible d’annuler la fusion.",
   },
   entry: {
     burned: (kcal) => `${kcal} kcal brûlées`,

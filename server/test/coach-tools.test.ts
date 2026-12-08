@@ -53,8 +53,8 @@ function strictProblems(node: unknown, path: string, problems: string[] = []): s
 }
 
 describe("tool definitions", () => {
-  it("are log_items, strict, and update_entry", () => {
-    expect(COACH_TOOLS.map((t) => [t.name, t.strict])).toEqual([["log_items", true], ["update_entry", false]]);
+  it("are log_items, strict, update_entry and merge_entries", () => {
+    expect(COACH_TOOLS.map((t) => [t.name, t.strict])).toEqual([["log_items", true], ["update_entry", false], ["merge_entries", false]]);
   });
 
   it("ask for each exercise's activity from the 33, with hints for the ones people describe in other words", () => {

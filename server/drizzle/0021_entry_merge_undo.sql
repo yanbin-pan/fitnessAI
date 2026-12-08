@@ -1,0 +1,1 @@
+ALTER TABLE `entries` ADD `merge_undo` text;

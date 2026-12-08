@@ -460,3 +460,53 @@ describe("pasting copied entries", () => {
     expect(res.statusCode).toBe(409);
   });
 });
+
+describe("merging entries by hand", () => {
+  const gym = (name: string, kcal_hint = 5) => ({ name, category: "strength", activity: "gym", duration_min: 15, met: kcal_hint, sets: 3, reps: 10, weight_kg: 40 });
+  const log = async (date: string, time: string, exercises: unknown[]) => {
+    const res = await ctx!.app.inject({ method: "POST", url: "/api/entries", headers: ctx!.headers, payload: { id: randomUUID(), date, time, foods: [], exercises } });
+    return res.json().entry as { id: string };
+  };
+  const merge = (ids: string[]) => ctx!.app.inject({ method: "POST", url: "/api/entries/merge", headers: ctx!.headers, payload: { ids } });
+  const unmerge = (id: string) => ctx!.app.inject({ method: "POST", url: `/api/entries/${id}/unmerge`, headers: ctx!.headers });
+
+  it("folds the entries into the earliest, in time order, and Undo splits them once", async () => {
+    ctx = await withProfile();
+    const squat = await log("2026-10-03", "07:00", [gym("Squat")]);
+    const bench = await log("2026-10-03", "07:20", [gym("Bench press")]);
+    const rows = await log("2026-10-03", "07:40", [gym("Rows")]);
+    const before = (await ctx.app.inject({ method: "GET", url: "/api/days/2026-10-03", headers: ctx.headers })).json();
+
+    const res = await merge([rows.id, squat.id, bench.id]);
+    expect(res.statusCode).toBe(200);
+    const { entry, day } = res.json();
+    expect(entry.id).toBe(squat.id);
+    expect(entry.exercises.map((x: { name: string }) => x.name)).toEqual(["Squat", "Bench press", "Rows"]);
+    expect(day.entries).toHaveLength(1);
+    expect(day.targets).toEqual(before.targets); // the same workout calories
+
+    const undone = await unmerge(squat.id);
+    expect(undone.statusCode).toBe(200);
+    const split = undone.json().day.entries.map((e: { id: string; exercises: { name: string }[] }) => [e.id, e.exercises.map((x) => x.name)]);
+    expect(split).toEqual([[squat.id, ["Squat"]], [bench.id, ["Bench press"]], [rows.id, ["Rows"]]]);
+    expect((await unmerge(squat.id)).statusCode).toBe(409);
+  });
+
+  it("can't undo once the merged card has been changed", async () => {
+    ctx = await withProfile();
+    const a = await log("2026-10-03", "07:00", [gym("Squat")]);
+    const b = await log("2026-10-03", "07:20", [gym("Bench press")]);
+    await merge([a.id, b.id]);
+    await ctx.app.inject({ method: "PATCH", url: `/api/entries/${a.id}`, headers: ctx.headers, payload: { foods: [], exercises: [gym("Deadlift")] } });
+    expect((await unmerge(a.id)).statusCode).toBe(409);
+  });
+
+  it("refuses entries on different days, or one that is gone", async () => {
+    ctx = await withProfile();
+    const a = await log("2026-10-02", "07:00", [gym("Squat")]);
+    const b = await log("2026-10-03", "07:20", [gym("Bench press")]);
+    expect((await merge([a.id, b.id])).statusCode).toBe(409);
+    expect((await merge([a.id, "missing"])).statusCode).toBe(409);
+    expect((await merge([a.id])).statusCode).toBe(400);
+  });
+});
