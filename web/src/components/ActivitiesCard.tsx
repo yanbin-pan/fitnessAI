@@ -6,7 +6,7 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { storeDay } from "../queries.ts";
 import type { Activity, DayView, DeleteResult, Entry, EntryResult, ExerciseItem } from "../shared.ts";
-import { SETTLE_MS, useBadgeMerge } from "./BadgeMerge.tsx";
+import { SETTLE_MS, STACK, useBadgeMerge } from "./BadgeMerge.tsx";
 import { AlcoholPill, AlcoholWeekPanel, DrinkBadge, DrinkPanel, drinkGroups, drinkName, unitsText } from "./Drinks.tsx";
 import { SportBadge, sportName } from "./SportBadge.tsx";
 import { quietButton } from "./ui.tsx";
@@ -71,6 +71,8 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
   const [undoable, setUndoable] = useState<string | null>(null);
   // The badge being folded in: hidden while the server merges, so it doesn't jump back before the answer.
   const [folding, setFolding] = useState<string | null>(null);
+  // While the server merges, the badge it joined already shows the stack and its new count.
+  const [joining, setJoining] = useState<{ into: string; add: number } | null>(null);
   const panelId = useId();
 
   const merge = useMutation({
@@ -82,7 +84,10 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
       setUndoable(result.entry.id);
     },
     onError: () => void client.invalidateQueries({ queryKey: ["day"] }),
-    onSettled: () => setFolding(null),
+    onSettled: () => {
+      setFolding(null);
+      setJoining(null);
+    },
   });
   const unmerge = useMutation({
     mutationFn: (id: string) => api<DeleteResult>(`/api/entries/${id}/unmerge`, { method: "POST" }),
@@ -92,6 +97,8 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
   });
   const { drag, bind, swallow, ghostAt } = useBadgeMerge((from, into) => {
     setFolding(from);
+    setJoining({ into, add: groups.find((g) => g.key === from)?.items.length ?? 1 });
+    setPopped(into);
     merge.reset();
     merge.mutate([from, into]);
   });
@@ -125,6 +132,7 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
           const lifted = drag?.key === group.key;
           const target = drag !== null && drag.over === group.key;
           if (folding === group.key) return null;
+          const count = group.items.length + (joining?.into === group.key ? joining.add : 0);
           return (
             <li key={group.key}>
               <button
@@ -140,7 +148,7 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
                 style={{ touchAction: drag ? "none" : "manipulation" }}
               >
                 <span
-                  className={`relative inline-flex rounded-full ${popped === group.key ? "merge-pop merge-ring" : ""} ${drag && !lifted && !target && !drag.settling ? "merge-sway" : ""}`}
+                  className={`relative inline-flex rounded-full ${popped === group.key ? "merge-pop" : ""} ${drag && !lifted && !target && !drag.settling ? "merge-sway" : ""}`}
                   style={{
                     opacity: lifted ? 0.3 : 1,
                     transform: target ? "scale(1.18)" : undefined,
@@ -148,10 +156,23 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
                     transition: "transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease, opacity 150ms ease",
                   }}
                 >
-                  <SportBadge activity={group.activity} size={44} labelled={false} pressed={isOpen} />
+                  {/* Several exercises in one badge (a merge, or a session logged together): a second disc peeks out behind it,
+                      and a small count says how many (2026-12-08, merge effect D). */}
+                  {count > 1 && <span aria-hidden="true" className="raised-sm absolute inset-0 rounded-full" style={{ transform: `translate(${STACK.x}px, ${STACK.y}px)` }} />}
+                  <span className="relative inline-flex">
+                    <SportBadge activity={group.activity} size={44} labelled={false} pressed={isOpen} />
+                  </span>
                   {group.others.length > 0 && (
                     <span className="absolute -right-1.5 -bottom-1">
                       <SportBadge activity={group.others[0]} size={22} labelled={false} />
+                    </span>
+                  )}
+                  {count > 1 && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-(--nm-on-accent) tabular-nums ${popped === group.key ? "merge-pop" : ""}`}
+                    >
+                      {count}
                     </span>
                   )}
                 </span>
@@ -208,9 +229,11 @@ export function ActivitiesCard({ view, onEdit }: { view: DayView; onEdit: (entry
           aria-hidden="true"
           className="pointer-events-none fixed left-0 top-0 z-50"
           style={{
-            transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0) translate(-50%, -50%) scale(${drag.settling === "join" ? 0.4 : drag.settling === "home" ? 1 : 1.12})`,
+            // Joining, it tucks in behind the badge it was dropped on, like a second card (merge effect D).
+            transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0) translate(-50%, -50%) scale(${drag.settling === "join" ? 0.86 : drag.settling === "home" ? 1 : 1.12})`,
             opacity: drag.settling === "join" ? 0 : 1,
-            transition: drag.settling ? `transform ${SETTLE_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity ${SETTLE_MS}ms ease` : "none",
+            transition: drag.settling ? `transform ${SETTLE_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 90ms ease ${SETTLE_MS - 90}ms` : "none",
+            zIndex: drag.settling === "join" ? 0 : undefined,
             filter: "drop-shadow(0 14px 18px rgb(0 0 0 / 0.25))",
           }}
         >

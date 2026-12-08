@@ -4,8 +4,8 @@ import { tapHaptic } from "../haptics.ts";
 
 // Merging sport badges by hand (2026-12-08): hold a badge until it lifts, drag it onto another and let go. While it is
 // held it follows the finger as a ghost, the other badges sway to say they take it, and the one under the finger
-// swells with a ring. On release over one, the ghost is drawn into it and the merge goes to the server; anywhere
-// else, it glides home. A short press is still a tap that opens the badge's panel.
+// swells with a ring. On release over one, the ghost tucks in behind it like a second card and the merge goes to the
+// server; anywhere else, it glides home. A short press is still a tap that opens the badge's panel.
 
 /** How long a press must stay still before the badge lifts. */
 export const HOLD_MS = 380;
@@ -14,7 +14,9 @@ const SLOP = 8;
 /** Extra reach around each badge when looking for the one under the finger. */
 const REACH = 14;
 /** How long the ghost takes to fly into the badge it joins, or back home. */
-export const SETTLE_MS = 240;
+export const SETTLE_MS = 320;
+/** Where the disc behind a badge of several peeks out, and where a joining badge tucks in. */
+export const STACK = { x: 6, y: -6 };
 
 export interface MergeDrag {
   key: string;
@@ -192,7 +194,10 @@ export function useBadgeMerge(onMerge: (from: string, into: string) => void) {
     if (current.settling === "home") return current.home;
     if (current.settling === "join" && current.over) {
       const el = badges.current.get(current.over);
-      if (el) return centre(el);
+      if (el) {
+        const at = centre(el);
+        return { x: at.x + STACK.x, y: at.y + STACK.y };
+      }
     }
     return { x: current.x, y: current.y };
   };
