@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { en } from "../i18n/index.tsx";
-import type { InsightReport, InsightStats, InsightsHistory, WeekPoint } from "../shared.ts";
+import type { InsightReport, InsightStats, InsightsHistory, InsightsOverview, OverviewDay, WeekPoint } from "../shared.ts";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test/render.tsx";
 import { InsightsPage, loadWord, nutrientLevel } from "./InsightsPage.tsx";
 
@@ -49,28 +49,68 @@ const HISTORY: InsightsHistory = {
 };
 const OLDER = { week_start: "2026-09-28", generated_at: "2026-09-28T07:00:00Z", stats: { ...STATS, period_start: "2026-09-21", period_end: "2026-09-27" }, report: { ...REPORT, headline: "An older week." }, previous: null };
 
-/** The tab's three addresses: this week, the history, and one past week. */
-function serve(view: unknown) {
-  return mockFetch((url) => (url.endsWith("/api/insights/history") ? jsonResponse(HISTORY) : url.endsWith("/api/insights/2026-09-28") ? jsonResponse(OLDER) : jsonResponse(view)));
+const day = (date: string, score: number | null, extra: Partial<OverviewDay> = {}): OverviewDay => ({
+  date, logged: score !== null, kcal: score === null ? 0 : 2050, protein_g: score === null ? 0 : 130, fibre_g: 22, plants: 5, training_min: 45, alcohol_units: 0, score, ...extra,
+});
+const DAYS = ["2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-25", "2026-09-26", "2026-09-27", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"];
+const OVERVIEW: InsightsOverview = {
+  days: DAYS.map((d, i) => (i === 2 ? day(d, null) : i === 5 ? day(d, 1, { alcohol_units: 3, training_min: 0 }) : day(d, i % 2 ? 5 : 3))),
+  logged_days: 13, streak: 9,
+  shape: {
+    period_start: "2026-09-28", period_end: "2026-10-04",
+    week: { kcal: 1, protein: 1.05, fibre: 0.7, plants: 0.8, training: 1.2, dry: 1 },
+    average: { kcal: 1, protein: 0.8, fibre: 0.9, plants: 0.8, training: 0.9, dry: 1 },
+    best: { kcal: 1, protein: 1, fibre: 1, plants: 1, training: 1, dry: 1 }, best_start: "2026-08-03",
+  },
+  gains: [
+    { week_start: "2026-09-07", protein_g_per_kg: 1.3, minutes: 90 },
+    { week_start: "2026-09-14", protein_g_per_kg: 1.5, minutes: 200 },
+    { week_start: "2026-09-21", protein_g_per_kg: 1.7, minutes: 150 },
+    { week_start: "2026-09-28", protein_g_per_kg: 1.9, minutes: 260 },
+  ],
+  drinks: {
+    day_afters: 5, other_days: 60,
+    after: { kcal: 2400, sugars_g: 70, protein_g: 110, training_min: 10 },
+    usual: { kcal: 2050, sugars_g: 40, protein_g: 130, training_min: 40 },
+  },
+};
+
+/** The tab's addresses: this week, the overview, the history, and one past week. */
+function serve(view: unknown, overview: unknown = OVERVIEW) {
+  return mockFetch((url) =>
+    url.endsWith("/api/insights/overview")
+      ? jsonResponse(overview)
+      : url.endsWith("/api/insights/history")
+        ? jsonResponse(HISTORY)
+        : url.endsWith("/api/insights/2026-09-28")
+          ? jsonResponse(OLDER)
+          : jsonResponse(view),
+  );
+}
+
+/** Opens the newest report from its card on the overview. */
+async function openLatest() {
+  fireEvent.click(await screen.findByRole("button", { name: /This week's report/ }));
 }
 
 describe("InsightsPage", () => {
   it("shows the days logged until there are seven", async () => {
-    mockFetch(() => jsonResponse({ status: "collecting", data_days: 6, required_days: 7, next_update: "2026-10-12", insight: null }));
+    serve({ status: "collecting", data_days: 6, required_days: 7, next_update: "2026-10-12", insight: null });
     renderWithProviders(<InsightsPage />);
     expect(await screen.findByText("Your weekly analysis is on its way")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "6 / 7 days");
   });
 
   it("says the first analysis is being written", async () => {
-    mockFetch(() => jsonResponse({ status: "pending", data_days: 7, required_days: 7, next_update: "2026-10-12", insight: null }));
+    serve({ status: "pending", data_days: 7, required_days: 7, next_update: "2026-10-12", insight: null });
     renderWithProviders(<InsightsPage />);
-    expect(await screen.findByRole("status")).toHaveTextContent("Your first analysis is being written.");
+    expect(await screen.findByText(/Your first analysis is being written\./)).toHaveAttribute("role", "status");
   });
 
   it("shows the week's analysis: headline, numbers, meters, findings with their severity in words, recovery and focus", async () => {
     serve(ready);
     renderWithProviders(<InsightsPage />);
+    await openLatest();
     expect(await screen.findByText(REPORT.headline)).toBeInTheDocument();
     expect(screen.getByText("28 Sept – 4 Oct")).toBeInTheDocument();
     expect(screen.getByText("Next report 12 October")).toBeInTheDocument();
@@ -95,6 +135,7 @@ describe("InsightsPage", () => {
     const { goals: _goals, ...old } = REPORT;
     serve({ ...ready, insight: { ...ready.insight, report: old } });
     renderWithProviders(<InsightsPage />);
+    await openLatest();
     expect(await screen.findByText(REPORT.headline)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Your goals" })).toBeNull();
   });
@@ -103,101 +144,87 @@ describe("InsightsPage", () => {
     serve({ ...ready, status: "off", insight: { ...ready.insight, report: null } });
     renderWithProviders(<InsightsPage />);
     expect(await screen.findByText("Zabaione is switched off, so here are the numbers on their own.")).toBeInTheDocument();
-    expect(screen.getByRole("meter", { name: "Fibre" })).toBeInTheDocument();
+    await openLatest();
+    expect(await screen.findByRole("meter", { name: "Fibre" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Recovery" })).toBeNull();
   });
 });
 
-describe("past weeks and trends", () => {
-  it("steps back to an earlier report and returns to the latest", async () => {
+describe("the overview", () => {
+  it("glows the new report until it is opened, then steps back through older ones", async () => {
+    localStorage.removeItem("insights-report-seen");
     serve(ready);
-    renderWithProviders(<InsightsPage />);
+    const { unmount } = renderWithProviders(<InsightsPage />);
+    const hero = await screen.findByRole("button", { name: /This week's report/ });
+    expect(hero).toHaveClass("pet-glow");
+    expect(hero).toHaveTextContent("0/2 going well");
+    fireEvent.click(hero);
     const earlier = await screen.findByRole("button", { name: "Earlier report" });
     await expect.poll(() => (earlier as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(earlier);
     expect(await screen.findByText("An older week.")).toBeInTheDocument();
     expect(screen.getByText("Past report")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to the latest" }));
-    expect(await screen.findByText(REPORT.headline)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Insights" }));
+    expect(await screen.findByRole("button", { name: /This week's report/ })).not.toHaveClass("pet-glow");
+    unmount();
+    localStorage.removeItem("insights-report-seen");
   });
 
-  it("plots each week's averages and lists every report, which opens on tap", async () => {
+  it("colours the half-year grid by score or by one metric and shows a day's numbers on tap", async () => {
     serve(ready);
     renderWithProviders(<InsightsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Trends" }));
-    const calories = await screen.findByRole("region", { name: "Calories" });
-    expect(within(calories).getByRole("img")).toHaveAttribute("aria-label", "Calories: 21 Sept 2,100, 28 Sept 1,980");
-    expect(screen.getByText("Weekly averages · 2 weeks")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Carbs" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Salt" }));
-    expect(screen.getByRole("region", { name: "Salt" })).toBeInTheDocument();
-    const past = screen.getByRole("region", { name: "Past reports" });
+    const grid = await screen.findByRole("region", { name: "Half a year" });
+    expect(grid).toHaveTextContent("13 days logged · 9-day streak");
+    // The last logged day is picked to start with.
+    expect(within(grid).getByRole("status")).toHaveTextContent("Sunday 4 Oct2,050 kcal · 130 g protein · 45 min training · 5 plants5/5");
+    fireEvent.click(within(grid).getByRole("button", { name: /^Saturday 26 Sept/ }));
+    expect(within(grid).getByRole("status")).toHaveTextContent("2,050 kcal · 130 g protein · rest day · 5 plants · 3 units1/5");
+    fireEvent.click(within(grid).getByRole("button", { name: /^Wednesday 23 Sept/ }));
+    expect(within(grid).getByRole("status")).toHaveTextContent("Nothing logged");
+    const protein = within(grid).getByRole("button", { name: "Protein" });
+    fireEvent.click(protein);
+    expect(protein).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("names the week's shape and compares it with the average or the best week", async () => {
+    serve(ready);
+    renderWithProviders(<InsightsPage />);
+    const shape = await screen.findByRole("region", { name: "Your week's shape" });
+    expect(shape).toHaveTextContent("The Gym Rat");
+    expect(within(shape).getByRole("img")).toHaveAttribute("aria-label", "Calories 100%, Protein 105%, Fibre 70%, Plants 80%, Training 120%, Alcohol-free 100%");
+    expect(shape).toHaveTextContent("More training and protein, less fibre than your 4-week average.");
+    fireEvent.click(within(shape).getByRole("button", { name: /Best week/ }));
+    expect(shape).toHaveTextContent("Your best week (3 Aug) had more fibre.");
+  });
+
+  it("puts the gains quadrant and the day after drinking in Discoveries", async () => {
+    serve(ready);
+    renderWithProviders(<InsightsPage />);
+    const found = await screen.findByRole("region", { name: "Discoveries" });
+    expect(found).toHaveTextContent("Big training, protein on point.");
+    expect(within(found).getByRole("img")).toHaveAttribute("aria-label", "Protein vs training load GAINS ERA");
+    fireEvent.click(within(found).getByRole("tab", { name: "Drinks" }));
+    expect(found).toHaveTextContent("5 days after drinking vs 60 other days");
+    expect(within(found).getByText("Sugars").closest("li")).toHaveTextContent("+75%");
+    expect(within(found).getByText("Protein").closest("li")).toHaveTextContent("−15%");
+  });
+
+  it("leaves Discoveries out until there is enough to show", async () => {
+    serve(ready, { ...OVERVIEW, gains: OVERVIEW.gains.slice(0, 2), drinks: null, shape: null });
+    renderWithProviders(<InsightsPage />);
+    await screen.findByRole("region", { name: "Half a year" });
+    expect(screen.queryByRole("region", { name: "Discoveries" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your week's shape" })).toBeNull();
+  });
+
+  it("lists the older reports, which open on tap", async () => {
+    serve(ready);
+    renderWithProviders(<InsightsPage />);
+    const past = await screen.findByRole("region", { name: "Past reports" });
+    expect(within(past).getAllByRole("button")).toHaveLength(1);
     fireEvent.click(within(past).getByText("An older week."));
     expect(await screen.findByText("Past report")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Week" })).toHaveAttribute("aria-selected", "true");
-  });
-});
-
-describe("reading the charts", () => {
-  it("shows a week's numbers when picked, and opens the training breakdown from a bar", async () => {
-    serve(ready);
-    renderWithProviders(<InsightsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Trends" }));
-    const calories = within(await screen.findByRole("region", { name: "Calories" })).getByRole("img");
-    fireEvent.keyDown(calories, { key: "ArrowLeft" });
-    expect(screen.getByRole("status")).toHaveTextContent("Week of 28 Sept1,980 kcal a daytarget 2,100");
-    const training = within(screen.getByRole("region", { name: "Training" })).getByRole("img");
-    fireEvent.keyDown(training, { key: "ArrowLeft" });
-    const table = within(screen.getByRole("region", { name: "Training" })).getByRole("table", { name: "Training · Week of 28 Sept" });
-    expect(within(table).getByRole("rowheader", { name: "Tennis" }).closest("tr")).toHaveTextContent("2×2 h900");
-    expect(within(table).getAllByRole("row")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Saturated fat" }));
-    expect(screen.getByRole("region", { name: "Saturated fat" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Drinks" })).toBeNull();
-  });
-});
-
-describe("arranging the charts", () => {
-  const order = () => screen.getAllByRole("button", { name: /^Move / }).map((b) => b.getAttribute("aria-label"));
-
-  it("moves a chart with its grip's arrow keys and keeps the order for next time", async () => {
-    localStorage.removeItem("trends-order");
-    serve(ready);
-    const { unmount } = renderWithProviders(<InsightsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Trends" }));
-    await screen.findByRole("region", { name: "Calories" });
-    // The grips show only while arranging.
-    fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
-    expect(order()).toEqual(["Move Calories", "Move Protein", "Move Carbs", "Move Fat", "Move Fibre", "Move Training"]);
-    const training = screen.getByRole("button", { name: "Move Training" });
-    fireEvent.keyDown(training, { key: "ArrowUp" });
-    fireEvent.keyDown(training, { key: "ArrowUp" });
-    expect(order()).toEqual(["Move Calories", "Move Protein", "Move Carbs", "Move Training", "Move Fat", "Move Fibre"]);
-    expect(training).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Move Calories" }), { key: "ArrowUp" });
-    expect(order()[0]).toBe("Move Calories");
-    unmount();
-
-    serve(ready);
-    renderWithProviders(<InsightsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Trends" }));
-    await screen.findByRole("region", { name: "Calories" });
-    // The grips show only while arranging.
-    fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
-    expect(order()).toEqual(["Move Calories", "Move Protein", "Move Carbs", "Move Training", "Move Fat", "Move Fibre"]);
-    localStorage.removeItem("trends-order");
-  });
-
-  it("ignores a stored order it does not recognise", async () => {
-    localStorage.setItem("trends-order", JSON.stringify(["fibre", "drinks", 3]));
-    serve(ready);
-    renderWithProviders(<InsightsPage />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Trends" }));
-    await screen.findByRole("region", { name: "Calories" });
-    // The grips show only while arranging.
-    fireEvent.click(screen.getByRole("button", { name: "Reorder" }));
-    expect(order()).toEqual(["Move Fibre", "Move Calories", "Move Protein", "Move Carbs", "Move Fat", "Move Training"]);
-    localStorage.removeItem("trends-order");
+    expect(await screen.findByText("An older week.")).toBeInTheDocument();
   });
 });
 

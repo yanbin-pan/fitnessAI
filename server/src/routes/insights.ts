@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { forRequest } from "../deps.ts";
 import type { AppDeps } from "../deps.ts";
 import { ensureWeeklyInsight, insightPayload, insightsHistory, insightsView } from "../insights/insights.ts";
+import { insightsOverview } from "../insights/overview.ts";
 import { getProfile } from "../profile/profile.ts";
 
 export function registerInsightRoutes(app: FastifyInstance, appDeps: AppDeps): void {
@@ -23,6 +24,15 @@ export function registerInsightRoutes(app: FastifyInstance, appDeps: AppDeps): v
     const profile = getProfile(deps.db);
     if (!profile) return reply.code(409).send({ error: "no_profile" });
     return insightsHistory(deps.db, profile, deps.now());
+  });
+
+  // The overview above the reports (2026-12-08 insights overview design): the half-year grid, star graph, gains and drinks.
+  // Worked out from the log on each request, no model call.
+  app.get("/api/insights/overview", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const profile = getProfile(deps.db);
+    if (!profile) return reply.code(409).send({ error: "no_profile" });
+    return insightsOverview(deps.db, profile, deps.now());
   });
 
   app.get<{ Params: { week: string } }>("/api/insights/:week", async (req, reply) => {

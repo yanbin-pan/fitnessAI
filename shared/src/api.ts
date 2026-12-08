@@ -406,6 +406,58 @@ export interface InsightsHistory {
   weeks: WeekPoint[];
 }
 
+/** One day of the Insights grid (2026-12-08 insights overview design): worked out from the log, no model call. */
+export interface OverviewDay {
+  date: string;
+  /** Anything logged that day, food or training. */
+  logged: boolean;
+  kcal: number;
+  protein_g: number;
+  fibre_g: number;
+  /** Different plant foods (vegetables, fruit, legumes, wholegrains, nuts and seeds) eaten that day. */
+  plants: number;
+  training_min: number;
+  alcohol_units: number;
+  /** 0 to 5: calories within 10 % of target, protein and fibre at 90 % or more, sugars and saturated fat under their limits, any training. Null when nothing was logged. */
+  score: number | null;
+}
+
+/** A 7-day period as the star graph draws it: each a share of its target, 1 = on target. */
+export interface ShapeAxes {
+  kcal: number;
+  protein: number;
+  fibre: number;
+  /** Different plants over the 7 days, against 30. */
+  plants: number;
+  /** Training minutes over the 7 days, against 150. */
+  training: number;
+  /** Share of the days with food logged that had no alcohol. */
+  dry: number;
+}
+
+/** Day-after-drinking averages: the days after a day with alcohol, against the other logged days. */
+export interface DrinksEffect {
+  day_afters: number;
+  other_days: number;
+  after: { kcal: number; sugars_g: number; protein_g: number; training_min: number };
+  usual: { kcal: number; sugars_g: number; protein_g: number; training_min: number };
+}
+
+/** What GET /api/insights/overview returns (2026-12-08 insights overview design). Worked out from the log, no model call. */
+export interface InsightsOverview {
+  /** 26 Monday-to-Sunday weeks, oldest first, ending with this week's days up to today. */
+  days: OverviewDay[];
+  logged_days: number;
+  /** Days in a row with anything logged, ending today or yesterday. */
+  streak: number;
+  /** The last 7 finished days, against the 4 weeks before them and against the best of the last 12. Null until a day is logged in them. */
+  shape: { period_start: string; period_end: string; week: ShapeAxes; average: ShapeAxes | null; best: ShapeAxes | null; best_start: string | null } | null;
+  /** Protein a kilo and training minutes for each of the last 12 finished weeks with food logged, oldest first. */
+  gains: { week_start: string; protein_g_per_kg: number; minutes: number }[];
+  /** Null until there are at least 3 day-afters to compare. */
+  drinks: DrinksEffect | null;
+}
+
 /** What GET /api/insights returns. */
 export interface InsightsView {
   /** collecting: not enough days yet; pending: being written; ready: a report; off: the coach is switched off. */
