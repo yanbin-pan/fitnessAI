@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parseProduct } from "../src/products/off.ts";
 import type { FoundProduct, ProductLookup } from "../src/products/off.ts";
 import { saveProfile } from "../src/profile/profile.ts";
-import { fakeAi, textReply } from "./fake-ai.ts";
-import { NOW, makeProfile, testApp } from "./helpers.ts";
+import { savePhoto } from "../src/photos/photos.ts";
+import { fakeAi, textReply, toolCall } from "./fake-ai.ts";
+import { fakeJpeg } from "./images.ts";
+import { NOW, logItemsInput, makeProfile, testApp } from "./helpers.ts";
 import type { TestApp } from "./helpers.ts";
 
 const NOW_ISO = NOW.toISOString();
@@ -131,5 +133,61 @@ describe("products by barcode", () => {
     await setup();
     const res = await req("POST", "/api/products/log", { id: randomUUID(), date: "2026-10-03", items: [{ barcode: YOGHURT, grams: 100, quantity: "100 g" }] });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("remembering a label read from a photo (2026-12-08)", () => {
+  let ctx: TestApp | undefined;
+  afterEach(async () => {
+    await ctx?.close();
+    ctx = undefined;
+  });
+  const CODE = "8004030112417";
+  const LABEL = {
+    barcode: CODE, name: "Wholegrain crackers", brand: "Mulino", unit: "g", serving_g: 30, pack_g: 250,
+    per_100: { kcal: 420, protein_g: 11, carbs_g: 62, fat_g: 12, fibre_g: 9, saturated_fat_g: 1.5, sugars_g: 3, added_sugars_g: null, salt_g: 1.6, alcohol_pct: 0, micros: [] },
+  };
+
+  async function setup(steps: Parameters<typeof fakeAi>[0]) {
+    const calls: string[] = [];
+    const ai = fakeAi(steps);
+    ctx = await testApp({ ai, productLookup: async (code) => (calls.push(code), null) });
+    saveProfile(ctx.db, makeProfile(), NOW_ISO);
+    const saved = savePhoto(ctx.db, ctx.photoDir, fakeJpeg(30, 20), NOW_ISO);
+    if (!saved.ok) throw new Error("photo refused");
+    return { ai, calls, photo: saved.photo.id };
+  }
+  const send = (body: object) =>
+    ctx!.app.inject({ method: "POST", url: "/api/messages", headers: ctx!.headers, payload: { id: randomUUID(), sent_at: "2026-10-03T11:58:00.000Z", text: "Nutrition label, barcode 8004030112417: ", ...body } });
+
+  it("offers save_product with the barcode, keeps the label, and the next scan needs neither the database nor the coach", async () => {
+    const { ai, calls, photo } = await setup([
+      toolCall([{ name: "save_product", input: LABEL }, { name: "log_items", input: logItemsInput() }]),
+      textReply("Logged, and I'll know these crackers next time."),
+    ]);
+    expect((await send({ photo_ids: [photo], barcode: CODE })).statusCode).toBe(201);
+    const first = ai.requests[0];
+    expect(first.tools.map((t) => t.name)).toContain("save_product");
+    expect(JSON.stringify(first.messages[0].content)).toContain(`label_barcode: ${CODE}`);
+    const scan = await ctx!.app.inject({ method: "GET", url: `/api/products/${CODE}`, headers: ctx!.headers });
+    expect(scan.statusCode).toBe(200);
+    expect(scan.json()).toMatchObject({ barcode: CODE, name: "Wholegrain crackers", brand: "Mulino", serving_g: 30, pack_g: 250, source: "label", per_100: { kcal: 420, fibre_g: 9 } });
+    expect(calls).toEqual([]);
+    expect(ai.requests).toHaveLength(2);
+  });
+
+  it("refuses a label saved under another barcode", async () => {
+    const { ai, photo } = await setup([
+      toolCall([{ name: "save_product", input: { ...LABEL, barcode: "12345678" } }]),
+      textReply("Sorry."),
+    ]);
+    await send({ photo_ids: [photo], barcode: CODE });
+    expect(JSON.stringify(ai.requests[1].messages)).toContain(`barcode must be ${CODE}`);
+    expect((await ctx!.app.inject({ method: "GET", url: `/api/products/${CODE}`, headers: ctx!.headers })).statusCode).toBe(404);
+  });
+
+  it("needs a photo to go with a barcode", async () => {
+    await setup([]);
+    expect((await send({ photo_ids: [], barcode: CODE })).statusCode).toBe(400);
   });
 });

@@ -237,6 +237,7 @@ export const zh: Messages = {
     saturatedByFood: "饱和脂肪（按食物）",
   },
   scan: {
+    fromLabel: "来自你的标签",
     open: "扫描条形码",
     close: "关闭扫描",
     hint: "对准条形码",

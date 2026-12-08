@@ -39,8 +39,8 @@ export interface Product {
   beverage: boolean;
   drink: Drink | null;
   per_100: ProductNutrients;
-  /** Where the numbers came from. */
-  source: "off";
+  /** Where the numbers came from: Open Food Facts, or a label Zabaione read from a photo (2026-12-08). */
+  source: "off" | "label";
 }
 
 

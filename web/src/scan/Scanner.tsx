@@ -71,13 +71,13 @@ function Macros({ item }: { item: { protein_g: number; carbs_g: number; fat_g: n
   );
 }
 
-function SourceChip() {
+function SourceChip({ source }: { source: Product["source"] }) {
   const t = useT();
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--nm-line)] px-2 py-0.5 text-[11px] text-muted">
-      <Icon name="barcode_scanner" size={12} />
-      Open Food Facts
-      <span className="sr-only">{t.scan.credit}</span>
+      <Icon name={source === "label" ? "photo_camera" : "barcode_scanner"} size={12} />
+      {source === "label" ? t.scan.fromLabel : "Open Food Facts"}
+      {source === "off" && <span className="sr-only">{t.scan.credit}</span>}
     </span>
   );
 }
@@ -398,7 +398,7 @@ export function Scanner({
                     <span className="min-w-0 flex-1">
                       <span className="block text-lg font-bold leading-tight">{current.product.name}</span>
                       {current.product.brand && <span className="block text-sm text-muted">{current.product.brand}</span>}
-                      <span className="mt-1 block"><SourceChip /></span>
+                      <span className="mt-1 block"><SourceChip source={current.product.source} /></span>
                     </span>
                   </div>
                   <p className="mt-5 mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">{t.scan.portion}</p>

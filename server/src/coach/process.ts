@@ -18,7 +18,7 @@ import { applyStaging, executeTool, fillsInPastDay, newStaging } from "./staging
 import type { ToolContext } from "./staging.ts";
 import { stepText } from "./steps.ts";
 import { appendTurns, getOrCreateThread, loadTurns } from "./thread.ts";
-import { COACH_TOOLS, MEMORY_TOOLS } from "./tools.ts";
+import { COACH_TOOLS, MEMORY_TOOLS, SAVE_PRODUCT_TOOL } from "./tools.ts";
 import { callsOn, recordRun } from "./usage.ts";
 
 export const MAX_MODEL_CALLS = 5;
@@ -110,6 +110,8 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
         ),
       },
       ...message.photo_ids.map(photoRef),
+      // From the scanner's "Snap the nutrition label" (2026-12-08): the label is for this barcode.
+      ...(message.barcode ? [{ type: "text", text: `label_barcode: ${message.barcode}. The photos show the nutrition label of the product with this barcode: save it with save_product.` }] : []),
       { type: "text", text: message.text || photosOnlyText(profile.language) },
     ] as unknown as AiMessage["content"],
   };
@@ -126,6 +128,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     weightKg: (date) => (getDay(deps.db, date) ?? snapshotValues(profile, date, nowIso)).weight_kg_used,
     staging,
     newId: deps.newId ?? (() => randomUUID()),
+    barcode: message.barcode,
   };
 
   const onStep = deps.onStep;
@@ -144,7 +147,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     runCoachLoop({
       ai,
       system,
-      tools: profile.memories === "on" ? [...COACH_TOOLS, ...MEMORY_TOOLS] : COACH_TOOLS,
+      tools: [...COACH_TOOLS, ...(profile.memories === "on" ? MEMORY_TOOLS : []), ...(message.barcode ? [SAVE_PRODUCT_TOOL] : [])],
       history,
       userTurn,
       execute: (name, input) => executeTool(name, input, context),

@@ -9,7 +9,9 @@ import { exerciseKcal } from "../targets/targets.ts";
 import { localDate, zonedTimeToInstant } from "../time.ts";
 import { MEMORY_ID, deleteMemory, getMemory, newMemoryId, saveMemory } from "../memories/memories.ts";
 import type { MemoryInput } from "../shared.ts";
-import { ForgetInput, LogItemsInput, MergeEntriesInput, RememberInput, UpdateEntryInput, amountIssues } from "./tools.ts";
+import { ForgetInput, LogItemsInput, MergeEntriesInput, RememberInput, SaveProductInput, UpdateEntryInput, amountIssues } from "./tools.ts";
+import { saveLabel } from "../products/products.ts";
+import type { FoundProduct } from "../products/off.ts";
 import type { ExerciseToolItem, FoodToolItem } from "./tools.ts";
 
 // Tool calls are validated and STAGED here; nothing touches the database until
@@ -23,10 +25,12 @@ export interface Staging {
   /** Memories to save, by id (2026-11-02 memories design), and the ids to forget. */
   remember: Map<string, MemoryInput>;
   forget: Set<string>;
+  /** A product label read from a photo, to keep under its barcode (2026-12-08). */
+  product: { barcode: string; product: FoundProduct } | null;
 }
 
 export function newStaging(): Staging {
-  return { creates: [], updates: new Map(), merges: [], remember: new Map(), forget: new Set() };
+  return { creates: [], updates: new Map(), merges: [], remember: new Map(), forget: new Set(), product: null };
 }
 
 export interface ToolContext {
@@ -43,6 +47,8 @@ export interface ToolContext {
   weightKg: (date: string) => number;
   staging: Staging;
   newId: () => string;
+  /** The barcode whose label is in the message's photos, if the person came from the scanner. */
+  barcode?: string | null;
 }
 
 export interface ToolOutcome {
@@ -217,7 +223,40 @@ function forget(raw: unknown, ctx: ToolContext): ToolOutcome {
   return ok({ id });
 }
 
+function saveProduct(raw: unknown, ctx: ToolContext): ToolOutcome {
+  if (!ctx.barcode) return fail("there is no scanned barcode to save a label under");
+  const parsed = SaveProductInput.safeParse(raw);
+  if (!parsed.success) return zodFailure(parsed.error);
+  const p = parsed.data;
+  if (p.barcode !== ctx.barcode) return fail(`barcode must be ${ctx.barcode}, the one the person scanned`);
+  if (!p.name.trim()) return fail("name must not be empty");
+  const n = p.per_100;
+  const grams = [n.protein_g, n.carbs_g, n.fat_g, n.fibre_g, n.saturated_fat_g, n.sugars_g, n.salt_g];
+  if (n.kcal < 0 || n.kcal > 950) return fail("per_100.kcal must be between 0 and 950");
+  if (grams.some((g) => g < 0 || g > 100)) return fail("per_100 amounts must be between 0 and 100 g");
+  if (n.added_sugars_g !== null && (n.added_sugars_g < 0 || n.added_sugars_g > n.sugars_g)) return fail("per_100.added_sugars_g must be between 0 and sugars_g");
+  if (n.alcohol_pct < 0 || n.alcohol_pct > 80) return fail("per_100.alcohol_pct must be between 0 and 80");
+  if (n.micros.some((m) => m.amount < 0)) return fail("per_100.micros amounts must not be negative");
+  const size = (v: number | null) => (v !== null && v > 0 && v <= 5000 ? v : null);
+  const name = p.name.trim().slice(0, 150);
+  ctx.staging.product = {
+    barcode: p.barcode,
+    product: {
+      names: { [ctx.profile.language]: name, _: name },
+      brand: p.brand.trim().slice(0, 100),
+      unit: p.unit,
+      serving_g: size(p.serving_g),
+      pack_g: size(p.pack_g),
+      beverage: p.unit === "ml",
+      drink: n.alcohol_pct > 0.5 ? "cocktail" : null,
+      per_100: { ...n, alcohol_pct: n.alcohol_pct > 0.5 ? n.alcohol_pct : 0 },
+    },
+  };
+  return ok({ barcode: p.barcode, saved: true });
+}
+
 export function executeTool(name: string, input: unknown, ctx: ToolContext): ToolOutcome {
+  if (name === "save_product") return saveProduct(input, ctx);
   if (name === "log_items") return logItems(input, ctx);
   if (name === "update_entry") return updateEntry(input, ctx);
   if (name === "merge_entries") return mergeItems(input, ctx);
@@ -264,5 +303,6 @@ export function applyStaging(
   }
   for (const [id, memory] of staging.remember) saveMemory(sql, id, memory, "coach", nowIso, messageId);
   for (const id of staging.forget) deleteMemory(sql, id);
+  if (staging.product) saveLabel(sql, staging.product.barcode, staging.product.product, nowIso);
   return changed;
 }
