@@ -143,6 +143,15 @@ export const AboutInput = z.object({
 export type AboutInput = z.input<typeof AboutInput>;
 export type About = z.output<typeof AboutInput>;
 
+/** A rough place for the weather (2026-12-08 insights weather design): a town from Open-Meteo's city search. */
+export const Place = z.object({
+  name: z.string().trim().min(1).max(120),
+  country: z.string().trim().max(80).default(""),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+export type Place = z.output<typeof Place>;
+
 export const ProfileInput = z.object({
   sex: z.enum(SEXES),
   birth_date: IsoDate,
@@ -183,6 +192,8 @@ export const ProfileInput = z.object({
   memories: z.enum(["on", "off"]).default("on"),
   /** Whether Today still offers onboarding's questions: `show` until they are finished or declined, then `done`. */
   onboarding: z.enum(["show", "done"]).default("show"),
+  /** Where the weather on Insights comes from; null until set in Settings > Region. */
+  place: Place.nullable().default(null),
 });
 /** What a client sends: fields with defaults may be omitted. */
 export type ProfileInput = z.input<typeof ProfileInput>;

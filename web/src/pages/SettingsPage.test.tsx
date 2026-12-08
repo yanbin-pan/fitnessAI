@@ -7,6 +7,7 @@ import { jsonResponse, mockFetch, renderWithProviders } from "../test/render.tsx
 import { SettingsPage } from "./SettingsPage.tsx";
 
 const CALCULATED = { kcal: 2150, protein_g: 148, carbs_g: 215, fat_g: 72, fibre_g: 30 };
+const LONDON = { name: "London", country: "England, United Kingdom", latitude: 51.51, longitude: -0.13 };
 const NO_HEALTH: HealthView = { consented_at: null, facts: [], documents: [], trends: [], suggestions: [] };
 
 /** Serves the profile and health, answering a PUT with the profile it was sent; the PUT bodies are collected. */
@@ -15,6 +16,7 @@ function serve(profile: Profile | null, { locked = null as string | null, health
   let current = profile;
   mockFetch((url, init) => {
     if (url === "/api/records") return jsonResponse(health);
+    if (url.startsWith("/api/places?")) return jsonResponse({ places: url.includes("q=Lon") ? [LONDON] : [] });
     if (url === "/api/profile" && init?.method === "PUT") {
       if (failPut) return jsonResponse({ error: "internal" }, 500);
       const body = JSON.parse(String(init.body)) as Profile;
@@ -142,5 +144,18 @@ describe("Settings pages", () => {
     expect(await screen.findByRole("button", { name: "Agree and continue" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Weekends" }));
     await waitFor(() => expect(puts.at(-1)?.about).toMatchObject({ alcohol: "weekends", focus: ["lose_fat", "skin"] }));
+  });
+});
+
+describe("Region", () => {
+  it("finds a town for the weather, keeps it, and removes it", async () => {
+    const puts = serve(storedProfile());
+    open("/settings/region");
+    fireEvent.change(await screen.findByLabelText("City for the weather"), { target: { value: "Lon" } });
+    fireEvent.click(await screen.findByRole("button", { name: /London/ }, { timeout: 2000 }));
+    await waitFor(() => expect(puts.at(-1)?.place).toEqual(LONDON));
+    expect(await screen.findByText("· England, United Kingdom")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(puts.at(-1)?.place).toBeNull());
   });
 });

@@ -3,7 +3,14 @@ import { forRequest } from "../deps.ts";
 import type { AppDeps } from "../deps.ts";
 import { ensureWeeklyInsight, insightPayload, insightsHistory, insightsView } from "../insights/insights.ts";
 import { insightsOverview } from "../insights/overview.ts";
+import { insightsWeather } from "../insights/weather.ts";
 import { getProfile } from "../profile/profile.ts";
+import { todayIn } from "../time.ts";
+import { openMeteo } from "../weather/openMeteo.ts";
+
+/** One Open-Meteo client for the process, so its cache is shared. */
+const defaultWeather = openMeteo();
+const WEATHER_TIMEOUT_MS = 8000;
 
 export function registerInsightRoutes(app: FastifyInstance, appDeps: AppDeps): void {
   // The Insights tab (2026-10-06 design §3.4). When this week's analysis is due it starts here, in the background, and
@@ -33,6 +40,36 @@ export function registerInsightRoutes(app: FastifyInstance, appDeps: AppDeps): v
     const profile = getProfile(deps.db);
     if (!profile) return reply.code(409).send({ error: "no_profile" });
     return insightsOverview(deps.db, profile, deps.now());
+  });
+
+  // Training by weather and the week ahead (2026-12-08 insights weather design), for the place set in Settings.
+  app.get("/api/insights/weather", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const profile = getProfile(deps.db);
+    if (!profile) return reply.code(409).send({ error: "no_profile" });
+    const place = profile.place;
+    if (!place) return { status: "no_place" };
+    try {
+      const days = await (deps.weather ?? defaultWeather).days(place, AbortSignal.timeout(WEATHER_TIMEOUT_MS));
+      return insightsWeather(deps.db, place, todayIn(profile.timezone, deps.now()), days);
+    } catch (err) {
+      req.log.warn({ err }, "weather unavailable");
+      return { status: "unavailable", place };
+    }
+  });
+
+  // City search for Settings > Region: a rough place is all the weather needs.
+  app.get<{ Querystring: { q?: string; lang?: string } }>("/api/places", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const query = (req.query.q ?? "").trim();
+    if (query.length < 2 || query.length > 80) return { places: [] };
+    const lang = /^[a-z]{2}$/.test(req.query.lang ?? "") ? (req.query.lang as string) : "en";
+    try {
+      return { places: await (deps.weather ?? defaultWeather).search(query, lang, AbortSignal.timeout(WEATHER_TIMEOUT_MS)) };
+    } catch (err) {
+      req.log.warn({ err }, "city search unavailable");
+      return reply.code(502).send({ error: "search_unavailable" });
+    }
   });
 
   app.get<{ Params: { week: string } }>("/api/insights/:week", async (req, reply) => {

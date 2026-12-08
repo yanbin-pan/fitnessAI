@@ -5,6 +5,7 @@ import type { Sql } from "./db/types.ts";
 import type { Metrics } from "./metrics.ts";
 import type { People, Person } from "./people/people.ts";
 import type { ProductLookup } from "./products/off.ts";
+import type { WeatherSource } from "./weather/openMeteo.ts";
 
 /** Everything the HTTP layer needs, injected so tests can replace any of it. */
 export interface AppDeps {
@@ -26,6 +27,8 @@ export interface AppDeps {
   metrics?: Metrics;
   /** Where barcodes are looked up: Open Food Facts unless a test replaces it. */
   productLookup?: ProductLookup;
+  /** Where weather and city search come from: Open-Meteo unless a test replaces it. */
+  weather?: WeatherSource;
   /** How often a live-steps stream says it is still there (spec §6.3); 15 s unless a test changes it. */
   streamKeepAliveMs?: number;
 }
