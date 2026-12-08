@@ -159,8 +159,15 @@
     {
       "idx": 22,
       "version": "6",
-      "when": 1796759576855,
-      "tag": "0022_profile_place",
+      "when": 1796759688857,
+      "tag": "0022_message_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796760104325,
+      "tag": "0023_profile_place",
       "breakpoints": true
     }
   ]

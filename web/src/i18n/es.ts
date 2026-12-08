@@ -237,6 +237,7 @@ export const es: Messages = {
     saturatedByFood: "Grasas saturadas, por alimento",
   },
   scan: {
+    fromLabel: "De tu etiqueta",
     open: "Escanear un código de barras",
     close: "Cerrar el escáner",
     hint: "Apunta al código de barras",

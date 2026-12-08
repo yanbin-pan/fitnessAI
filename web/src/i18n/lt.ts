@@ -237,6 +237,7 @@ export const lt: Messages = {
     saturatedByFood: "Sočiųjų riebalų pagal produktą",
   },
   scan: {
+    fromLabel: "Iš jūsų etiketės",
     open: "Nuskaityti brūkšninį kodą",
     close: "Uždaryti skaitytuvą",
     hint: "Nukreipkite į brūkšninį kodą",

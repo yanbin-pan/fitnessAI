@@ -174,6 +174,8 @@ export const messages = sqliteTable(
     /** On a reply: the entries it changed as they were before, for Undo (2026-11-02); null when there are none. */
     undo: text({ mode: "json" }).$type<EntryBefore[]>(),
     sent_at: text(),
+    /** User messages only: the barcode of the product whose label is in the photos (2026-12-08); null for none. */
+    barcode: text(),
     created_at: text().notNull(),
   },
   (t) => [index("messages_date_idx").on(t.date), index("messages_created_idx").on(t.created_at)],

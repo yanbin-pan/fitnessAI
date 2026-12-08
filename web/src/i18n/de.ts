@@ -237,6 +237,7 @@ export const de: Messages = {
     saturatedByFood: "Gesättigte Fette nach Lebensmittel",
   },
   scan: {
+    fromLabel: "Von deinem Etikett",
     open: "Barcode scannen",
     close: "Scanner schließen",
     hint: "Auf den Barcode richten",

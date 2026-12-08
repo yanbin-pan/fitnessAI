@@ -38,9 +38,9 @@ function cached(db: Sql, barcode: string): Row | undefined {
   return db.select().from(products).where(eq(products.barcode, barcode)).get();
 }
 
-function store(db: Sql, barcode: string, found: FoundProduct | null, nowIso: string): void {
+function store(db: Sql, barcode: string, found: FoundProduct | null, nowIso: string, source: "off" | "label" = "off"): void {
   const row = found
-    ? { barcode, found: true, names: found.names, brand: found.brand, unit: found.unit, serving_g: found.serving_g, pack_g: found.pack_g, beverage: found.beverage, drink: found.drink, per_100: found.per_100, source: "off", fetched_at: nowIso }
+    ? { barcode, found: true, names: found.names, brand: found.brand, unit: found.unit, serving_g: found.serving_g, pack_g: found.pack_g, beverage: found.beverage, drink: found.drink, per_100: found.per_100, source, fetched_at: nowIso }
     : { barcode, found: false, names: {}, brand: "", unit: "g", serving_g: null, pack_g: null, beverage: false, drink: null, per_100: {}, source: "off", fetched_at: nowIso };
   db.insert(products).values(row).onConflictDoUpdate({ target: products.barcode, set: row }).run();
 }
@@ -56,7 +56,7 @@ function view(row: Row, name: string): Product {
     beverage: row.beverage,
     drink: row.drink as Drink | null,
     per_100: row.per_100 as ProductNutrients,
-    source: "off",
+    source: row.source === "label" ? "label" : "off",
   };
 }
 
@@ -100,7 +100,8 @@ export type ProductOutcome = { ok: true; product: Product } | { ok: false; error
 export async function findProduct(deps: ProductDeps, barcode: string): Promise<ProductOutcome> {
   const nowMs = deps.now.getTime();
   let row = cached(deps.db, barcode);
-  const fresh = row && nowMs - Date.parse(row.fetched_at) < (row.found ? FOUND_FOR_MS : MISSING_FOR_MS);
+  // A label read from the person's own photo is kept as it is: it is what they actually buy.
+  const fresh = row && (row.source === "label" || nowMs - Date.parse(row.fetched_at) < (row.found ? FOUND_FOR_MS : MISSING_FOR_MS));
   if (!fresh) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
@@ -137,4 +138,9 @@ export function cachedProduct(db: Sql, barcode: string, language: Language): Pro
   const row = cached(db, barcode);
   if (!row?.found) return null;
   return view(row, row.names[language] ?? row.names._ ?? Object.values(row.names)[0]);
+}
+
+/** Keeps a label the coach read from a photo under its barcode (2026-12-08): the next scan opens it, with no coach. */
+export function saveLabel(db: Sql, barcode: string, product: FoundProduct, nowIso: string): void {
+  store(db, barcode, product, nowIso, "label");
 }

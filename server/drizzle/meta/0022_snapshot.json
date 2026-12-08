@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3d23d3e8-002f-4b7d-b82c-e74c04957bd5",
+  "id": "18e55285-c8cf-4e85-92d8-ef8a6ca64f42",
   "prevId": "609db80d-94b2-4ea8-a132-53dbc9f4b9fd",
   "tables": {
     "ai_usage": {
@@ -1130,6 +1130,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "barcode": {
+          "name": "barcode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -1571,13 +1578,6 @@
         },
         "companion_changed_at": {
           "name": "companion_changed_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "place": {
-          "name": "place",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

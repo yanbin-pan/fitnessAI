@@ -263,6 +263,7 @@ export const en = {
     saturatedByFood: "Saturated fat, by food",
   },
   scan: {
+    fromLabel: "From your label",
     open: "Scan a barcode",
     close: "Close scanner",
     hint: "Point at the barcode",
