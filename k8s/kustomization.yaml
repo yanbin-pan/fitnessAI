@@ -15,4 +15,4 @@ resources:
 # so a deploy is reproducible and a rollback is a plain `git revert`.
 images:
   - name: ghcr.io/yanbin-pan/fitnessai
-    newTag: c5c0e327e6d4a64babf35ad3b58ea5d3215712c7
+    newTag: eb5e1d8622f0e23c857165bb06340f0e6a6304dc
