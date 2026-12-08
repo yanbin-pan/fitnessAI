@@ -142,6 +142,9 @@ export function TodayPage() {
   });
   const undo = useMutation({
     mutationFn: async ({ ids, reply }: { ids: string[]; reply?: string }) => {
+      // A reply that also changed or merged older entries is undone on the server alone, which takes back what it
+      // logged too: deleting here first could remove the card a merge folded older entries into.
+      if (reply) return api<DeleteResult>(`/api/messages/${reply}/undo`, { method: "POST" });
       let last: DeleteResult | null = null;
       for (const id of ids) {
         try {
@@ -151,9 +154,6 @@ export function TodayPage() {
           if (!(error instanceof ApiError && error.status === 404)) throw error;
         }
       }
-      // The reply also corrected older entries: the server puts them back as they were (and would take back what
-      // the reply logged too, so a deleted entry above is no trouble).
-      if (reply) last = await api<DeleteResult>(`/api/messages/${reply}/undo`, { method: "POST" });
       return last;
     },
     onSuccess: (last) => {

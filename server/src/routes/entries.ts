@@ -4,9 +4,11 @@ import { starterFor } from "../days/featured.ts";
 import { forRequest } from "../deps.ts";
 import type { AppDeps, RequestDeps } from "../deps.ts";
 import { exerciseData, foodData } from "../log/convert.ts";
-import { deleteEntry, getEntry, insertEntry, itemsOf, replaceEntryItems } from "../log/entries.ts";
+import { eq } from "drizzle-orm";
+import { entries } from "../db/schema.ts";
+import { deleteEntry, getEntry, insertEntry, itemsOf, mergeEntries, replaceEntryItems, restoreEntry } from "../log/entries.ts";
 import { getProfile } from "../profile/profile.ts";
-import { EntryCopyInput, EntryPatch, MAX_BACKDATE_DAYS, ManualEntryInput, daysBetween } from "../shared.ts";
+import { EntryCopyInput, EntryMergeInput, EntryPatch, MAX_BACKDATE_DAYS, ManualEntryInput, daysBetween } from "../shared.ts";
 import type { DeleteResult, Entry, EntriesResult, EntryResult, Profile } from "../shared.ts";
 import { localTime, todayIn, zonedTimeToInstant } from "../time.ts";
 import { parseBody } from "./http.ts";
@@ -101,6 +103,50 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
         return entry;
       }),
       day: buildDayView(deps.db, profile, input.date, today, nowIso, starterFor(deps.person.owner)),
+    };
+    return result;
+  });
+
+  // Merging by hand (2026-12-08): one sport badge held and dropped on another. The earliest entry keeps its id and
+  // takes every item; the merged card keeps what Undo needs until it is changed again. No coach, so no tokens.
+  app.post("/api/entries/merge", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const input = parseBody(EntryMergeInput, req.body, reply);
+    if (!input) return reply;
+    const profile = getProfile(deps.db);
+    if (!profile) return reply.code(409).send({ error: "no_profile" });
+    const now = deps.now();
+    const nowIso = now.toISOString();
+    const before = deps.db.transaction((tx) => {
+      const merged = mergeEntries(tx, input.ids, nowIso);
+      if (merged) tx.update(entries).set({ merge_undo: merged }).where(eq(entries.id, merged.entry_id)).run();
+      return merged;
+    });
+    // One of them is gone, or they are on different days.
+    if (!before) return reply.code(409).send({ error: "not_mergeable" });
+    return entryResult(deps, profile, before.entry_id, now);
+  });
+
+  // Undo of a merge by hand: the merged card goes back to its own items and the others come back, unless it has been
+  // changed since. Works once.
+  app.post<{ Params: { id: string } }>("/api/entries/:id/unmerge", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const profile = getProfile(deps.db);
+    if (!profile) return reply.code(409).send({ error: "no_profile" });
+    const existing = getEntry(deps.db, req.params.id);
+    if (!existing) return reply.code(404).send({ error: "not_found" });
+    const row = deps.db.select({ merge_undo: entries.merge_undo }).from(entries).where(eq(entries.id, existing.id)).get();
+    const now = deps.now();
+    const nowIso = now.toISOString();
+    const restored = deps.db.transaction((tx) => {
+      const before = row?.merge_undo;
+      if (!before) return false;
+      tx.update(entries).set({ merge_undo: null }).where(eq(entries.id, existing.id)).run();
+      return restoreEntry(tx, before, nowIso);
+    });
+    if (!restored) return reply.code(409).send({ error: "changed" });
+    const result: DeleteResult = {
+      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), nowIso, starterFor(deps.person.owner)),
     };
     return result;
   });

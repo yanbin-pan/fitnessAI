@@ -82,7 +82,7 @@ describe("POST /api/messages", () => {
     expect(body.day.entries[0]).toMatchObject({ source: "coach", message_id: body.user.id });
     expect(body.reply.cards).toEqual([{ type: "entry", id: body.day.entries[0].id }]);
     expect(body.day.totals.kcal).toBe(180);
-    expect(ai?.requests[0].tools.map((t) => t.name)).toEqual(["log_items", "update_entry", "remember", "forget"]);
+    expect(ai?.requests[0].tools.map((t) => t.name)).toEqual(["log_items", "update_entry", "merge_entries", "remember", "forget"]);
     expect(JSON.stringify(ai?.requests[0].messages[0])).toContain("Context for this message");
   });
 
@@ -206,6 +206,57 @@ describe("POST /api/messages", () => {
 
     const again = await app.app.inject({ method: "POST", url: `/api/messages/${reply.id}/undo`, headers: app.headers });
     expect(again.json().day.entries).toEqual(day.entries);
+  });
+
+  it("merges logged entries into one card when asked, hides the merged cards, and Undo splits them again", async () => {
+    let ids: string[] = [];
+    const { app } = await appWith([
+      toolCall([{ name: "log_items", input: logItemsInput({ time: "08:00" }) }]),
+      textReply("Logged."),
+      toolCall([{ name: "log_items", input: logItemsInput({ time: "09:00", foods: [{ ...TOOL_EGGS, name: "Toast", kcal: 90 }] }) }]),
+      textReply("Logged."),
+      () => toolCall([{ name: "merge_entries", input: { entry_ids: [ids[1], ids[0]] } }]),
+      textReply("Merged into one card."),
+    ]);
+    await send(app, "eggs at 8");
+    const second = await send(app, "toast at 9", randomUUID(), "2026-10-03T11:59:00.000Z");
+    ids = second.json().day.entries.map((e: { id: string }) => e.id);
+    const merged = await send(app, "merge them", randomUUID(), "2026-10-03T12:00:00.000Z");
+    const body = merged.json();
+    expect(body.day.entries).toHaveLength(1);
+    expect(body.day.entries[0]).toMatchObject({ id: ids[0], foods: [{ name: "Scrambled eggs" }, { name: "Toast" }] });
+    expect(body.day.totals.kcal).toBe(270);
+    expect(body.reply.cards).toEqual([{ type: "entry", id: ids[0] }]);
+    expect(body.reply.reverts).toEqual([ids[0]]);
+    expect(body.day.merged).toEqual([ids[1]]);
+
+    const undo = await app.app.inject({ method: "POST", url: `/api/messages/${body.reply.id}/undo`, headers: app.headers });
+    const day = undo.json().day;
+    expect(day.entries.map((e: { id: string; foods: { name: string }[] }) => [e.id, e.foods.map((f) => f.name)])).toEqual([
+      [ids[0], ["Scrambled eggs"]],
+      [ids[1], ["Toast"]],
+    ]);
+    expect(day.totals.kcal).toBe(270);
+    expect(day.merged).toEqual([]);
+  });
+
+  it("merges what one reply logs straight away, before anything is stored", async () => {
+    const { app } = await appWith([
+      toolCall([
+        { name: "log_items", input: logItemsInput({ time: "08:00" }) },
+        { name: "log_items", input: logItemsInput({ time: "09:00", foods: [{ ...TOOL_EGGS, name: "Toast", kcal: 90 }] }) },
+      ]),
+      (req) => {
+        const results = JSON.stringify(req.messages.at(-1));
+        const ids = [...results.matchAll(/entry_id\\":\\"([0-9a-f-]{36})/g)].map((m) => m[1]);
+        return toolCall([{ name: "merge_entries", input: { entry_ids: ids } }]);
+      },
+      textReply("Logged as one."),
+    ]);
+    const body = (await send(app, "eggs at 8 and toast at 9, one card please")).json();
+    expect(body.day.entries).toHaveLength(1);
+    expect(body.day.entries[0].foods.map((f: { name: string }) => f.name)).toEqual(["Scrambled eggs", "Toast"]);
+    expect(body.reply.cards).toHaveLength(1);
   });
 
   it("Undo answers 404 for an unknown message or a person's own message", async () => {

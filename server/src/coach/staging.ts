@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { ensureDay } from "../days/days.ts";
 import type { Sql } from "../db/types.ts";
-import { getEntry, insertEntry, itemsOf, replaceEntryItems } from "../log/entries.ts";
+import { getEntry, insertEntry, itemsOf, mergeEntries, replaceEntryItems } from "../log/entries.ts";
 import type { EntryBefore, ExerciseItemData, FoodItemData, NewEntry } from "../log/entries.ts";
 import { MAX_BACKDATE_DAYS, TIME_HHMM, daysBetween, isIsoDate } from "../shared.ts";
 import type { EntrySource, Profile } from "../shared.ts";
@@ -9,7 +9,7 @@ import { exerciseKcal } from "../targets/targets.ts";
 import { localDate, zonedTimeToInstant } from "../time.ts";
 import { MEMORY_ID, deleteMemory, getMemory, newMemoryId, saveMemory } from "../memories/memories.ts";
 import type { MemoryInput } from "../shared.ts";
-import { ForgetInput, LogItemsInput, RememberInput, UpdateEntryInput, amountIssues } from "./tools.ts";
+import { ForgetInput, LogItemsInput, MergeEntriesInput, RememberInput, UpdateEntryInput, amountIssues } from "./tools.ts";
 import type { ExerciseToolItem, FoodToolItem } from "./tools.ts";
 
 // Tool calls are validated and STAGED here; nothing touches the database until
@@ -18,13 +18,15 @@ import type { ExerciseToolItem, FoodToolItem } from "./tools.ts";
 export interface Staging {
   creates: NewEntry[];
   updates: Map<string, { foods: FoodItemData[]; exercises: ExerciseItemData[] }>;
+  /** Stored entries to combine into one card (2026-12-08), each list merged after the creates and updates. */
+  merges: string[][];
   /** Memories to save, by id (2026-11-02 memories design), and the ids to forget. */
   remember: Map<string, MemoryInput>;
   forget: Set<string>;
 }
 
 export function newStaging(): Staging {
-  return { creates: [], updates: new Map(), remember: new Map(), forget: new Set() };
+  return { creates: [], updates: new Map(), merges: [], remember: new Map(), forget: new Set() };
 }
 
 export interface ToolContext {
@@ -138,6 +140,7 @@ function updateEntry(raw: unknown, ctx: ToolContext): ToolOutcome {
     return ok(summary(staged.id, staged.date, staged.foods, staged.exercises));
   }
 
+  if (ctx.staging.merges.some((ids) => ids.includes(input.entry_id))) return fail("this entry is being merged in this reply; correct it in a later message");
   const existing = getEntry(ctx.sql, input.entry_id);
   if (!existing) return fail(`there is no entry with id ${input.entry_id}`);
   if (backfilling(ctx) && existing.date !== ctx.messageDate) return fail(backfillOnly(ctx));
@@ -149,6 +152,39 @@ function updateEntry(raw: unknown, ctx: ToolContext): ToolOutcome {
   const exercises = input.exercises.map((item) => exerciseFromTool(item, weight));
   ctx.staging.updates.set(existing.id, { foods, exercises });
   return ok(summary(existing.id, existing.date, foods, exercises));
+}
+
+function mergeItems(raw: unknown, ctx: ToolContext): ToolOutcome {
+  const parsed = MergeEntriesInput.safeParse(raw);
+  if (!parsed.success) return zodFailure(parsed.error);
+  const ids = [...new Set(parsed.data.entry_ids)];
+  if (ids.length < 2) return fail("name at least two different entries to merge");
+  const found: { id: string; date: string; logged_at: string; staged: boolean }[] = [];
+  for (const id of ids) {
+    if (ctx.staging.updates.has(id)) return fail(`entry ${id} was corrected in this reply; merge it in a later message`);
+    if (ctx.staging.merges.some((list) => list.includes(id))) return fail(`entry ${id} is already being merged`);
+    const staged = ctx.staging.creates.find((e) => e.id === id);
+    const entry = staged ?? getEntry(ctx.sql, id);
+    if (!entry) return fail(`there is no entry with id ${id}`);
+    found.push({ id, date: entry.date, logged_at: entry.logged_at, staged: Boolean(staged) });
+  }
+  const date = found[0].date;
+  if (found.some((e) => e.date !== date)) return fail("only entries on the same day can be merged");
+  if (backfilling(ctx) && date !== ctx.messageDate) return fail(backfillOnly(ctx));
+  if (daysBetween(date, ctx.today) > MAX_BACKDATE_DAYS) return fail(`entries older than ${MAX_BACKDATE_DAYS} days can't be changed here`);
+  const ordered = [...found].sort((a, b) => a.logged_at.localeCompare(b.logged_at));
+  if (ordered.every((e) => e.staged)) {
+    // All logged in this same reply: combine them before anything is written.
+    const [first, ...rest] = ordered.map((e) => ctx.staging.creates.find((c) => c.id === e.id) as NewEntry);
+    for (const entry of rest) {
+      first.foods.push(...entry.foods);
+      first.exercises.push(...entry.exercises);
+    }
+    ctx.staging.creates = ctx.staging.creates.filter((c) => !rest.includes(c));
+    return ok(summary(first.id, first.date, first.foods, first.exercises));
+  }
+  ctx.staging.merges.push(ordered.map((e) => e.id));
+  return ok({ entry_id: ordered[0].id, date, merged: ordered.length });
 }
 
 function remember(raw: unknown, ctx: ToolContext): ToolOutcome {
@@ -184,6 +220,7 @@ function forget(raw: unknown, ctx: ToolContext): ToolOutcome {
 export function executeTool(name: string, input: unknown, ctx: ToolContext): ToolOutcome {
   if (name === "log_items") return logItems(input, ctx);
   if (name === "update_entry") return updateEntry(input, ctx);
+  if (name === "merge_entries") return mergeItems(input, ctx);
   if (name === "remember") return remember(input, ctx);
   if (name === "forget") return forget(input, ctx);
   return fail(`unknown tool ${name}`);
@@ -213,6 +250,17 @@ export function applyStaging(
     if (!before || !replaceEntryItems(sql, id, items.foods, items.exercises, nowIso)) continue;
     changed.push(id);
     befores.push({ entry_id: id, ...itemsOf(before), edited: before.edited, changed_at: nowIso });
+  }
+  // Merges come last, so an entry logged in this reply can be folded into an older one. Its card goes with it.
+  for (const ids of staging.merges) {
+    const before = mergeEntries(sql, ids, nowIso);
+    if (!before) continue;
+    for (const gone of before.merged ?? []) {
+      const at = changed.indexOf(gone.entry_id);
+      if (at >= 0) changed.splice(at, 1);
+    }
+    if (!changed.includes(before.entry_id)) changed.push(before.entry_id);
+    befores.push(before);
   }
   for (const [id, memory] of staging.remember) saveMemory(sql, id, memory, "coach", nowIso, messageId);
   for (const id of staging.forget) deleteMemory(sql, id);

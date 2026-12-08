@@ -104,5 +104,6 @@ export function stepText(step: LoopStep, photos: number, language: Language = "e
     const first = parsed.success ? [...parsed.data.foods, ...parsed.data.exercises][0]?.name : undefined;
     return first ? words.updating(named(first)) : words.updatingNothing;
   }
+  if (step.name === "merge_entries") return words.updatingNothing;
   return words.working;
 }

@@ -82,13 +82,16 @@ export function setMessageReaction(sql: Sql, id: string, reaction: Reaction | nu
 /** Takes back a reply's own entries and puts back the older ones it changed, unless changed again since; the Undo is then used up. */
 export function undoReply(sql: Sql, reply: MessageRow, nowIso: string): void {
   sql.transaction((tx) => {
+    // Put back first: a merge may have folded an entry this message logged into an older one, or the other way round;
+    // once the merge is undone, what this message logged is deleted wherever it ended up.
+    for (const before of [...(reply.undo ?? [])].reverse()) restoreEntry(tx, before, nowIso);
     if (reply.reply_to !== null) {
-      for (const card of reply.cards) {
-        const entry = getEntry(tx, card.id);
+      const ids = new Set([...reply.cards.map((card) => card.id), ...(reply.undo ?? []).flatMap((b) => (b.merged ?? []).map((m) => m.entry_id))]);
+      for (const id of ids) {
+        const entry = getEntry(tx, id);
         if (entry && entry.message_id === reply.reply_to) deleteEntry(tx, entry.id);
       }
     }
-    for (const before of reply.undo ?? []) restoreEntry(tx, before, nowIso);
     tx.update(messages).set({ undo: null }).where(eq(messages.id, reply.id)).run();
   });
 }

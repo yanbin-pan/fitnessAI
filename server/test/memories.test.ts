@@ -83,7 +83,7 @@ describe("the coach's remember and forget", () => {
   it("is refused while memories are off, and the tools are not offered", async () => {
     const { app, ai } = await appWith([textReply("Hi")], makeProfile({ memories: "off" }));
     await send(app, "hello");
-    expect(ai.requests[0].tools.map((t) => t.name)).toEqual(["log_items", "update_entry"]);
+    expect(ai.requests[0].tools.map((t) => t.name)).toEqual(["log_items", "update_entry", "merge_entries"]);
     expect(ai.requests[0].system).not.toContain("Memories:");
   });
 
