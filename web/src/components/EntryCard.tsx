@@ -64,7 +64,7 @@ export function EntryCard({ entry, onEdit, onUndo }: { entry: Entry; onEdit?: (e
         {entry.source === "barcode" && (
           <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
             <Icon name="barcode_scanner" size={14} />
-            {t.entry.fromBarcode} · Open Food Facts
+            {t.entry.fromBarcode}
           </span>
         )}
         {entry.source === "photo" && (

@@ -83,6 +83,8 @@ export function Composer({
   const [editing, setEditing] = useState<string>();
   const [inspect, setInspect] = useState<string>();
   const [scanning, setScanning] = useState(false);
+  // The barcode whose label is being photographed (2026-12-08), sent with the message so Zabaione keeps the label under it.
+  const [labelFor, setLabelFor] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
   // Kept outside the composer, so a draft is still here after a look at another day or tab.
@@ -235,7 +237,9 @@ export function Composer({
     const photoIds = attachments.map((a) => a.photoId).filter((id): id is string => id !== null);
     const key = JSON.stringify([trimmed, photoIds]);
     if (attempt.current?.key !== key) {
-      attempt.current = { key, input: { id: crypto.randomUUID(), sent_at: new Date().toISOString(), date, text: trimmed, photo_ids: photoIds } };
+      // Only while the message still names that barcode and carries a photo: otherwise it is no longer the label.
+      const barcode = labelFor && photoIds.length > 0 && trimmed.includes(labelFor) ? labelFor : null;
+      attempt.current = { key, input: { id: crypto.randomUUID(), sent_at: new Date().toISOString(), date, text: trimmed, photo_ids: photoIds, barcode } };
     }
     const input = attempt.current.input;
     // What goes back into the composer if the message never reaches the server.
@@ -262,6 +266,7 @@ export function Composer({
       finishLive(input.id);
       storeDay(client, result.day);
       attempt.current = null;
+      setLabelFor(null);
       for (const a of sent.attachments) URL.revokeObjectURL(a.preview);
     } catch (error) {
       if (stored) {
@@ -443,6 +448,7 @@ export function Composer({
           onSnapLabel={(barcode) => {
             setScanning(false);
             setText(t.scan.labelText(barcode));
+            setLabelFor(barcode);
             // Still inside the tap, so the browser lets the photo picker open.
             fileInput.current?.click();
           }}

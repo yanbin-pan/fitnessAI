@@ -85,6 +85,42 @@ export const RememberInput = z.strictObject({
 });
 export type RememberInput = z.infer<typeof RememberInput>;
 
+const Per100 = z.strictObject({
+  kcal: z.number(),
+  protein_g: z.number(),
+  carbs_g: z.number(),
+  fat_g: z.number(),
+  fibre_g: z.number().describe("0 when the label doesn't say"),
+  saturated_fat_g: z.number().describe("0 when the label doesn't say"),
+  sugars_g: z.number().describe("0 when the label doesn't say"),
+  added_sugars_g: z.number().nullable().describe("Only when the label says; null otherwise"),
+  salt_g: z.number().describe("Salt; if the label gives sodium only, sodium × 2.5"),
+  alcohol_pct: z.number().describe("Alcohol by volume in %; 0 if none"),
+  micros: z
+    .array(z.strictObject({ nutrient: z.enum(MICROS), amount: z.number().describe("In the unit the nutrient's name ends in") }))
+    .describe("Only the vitamins and minerals printed on the label"),
+});
+
+/** A product's label as read from a photo (2026-12-08): kept under its barcode so the next scan needs no coach. */
+export const SaveProductInput = z.strictObject({
+  barcode: z.string().describe("The barcode given in the message context, exactly"),
+  name: z.string().describe("The product's name in the app's language (reply_language), without the brand"),
+  brand: z.string().describe("The brand as printed; empty if none"),
+  unit: z.enum(["g", "ml"]).describe("ml for a drink, otherwise g"),
+  serving_g: z.number().nullable().describe("One serving in g or ml, as the label gives it; null if it doesn't"),
+  pack_g: z.number().nullable().describe("The whole pack in g or ml; null if not shown"),
+  per_100: Per100.describe("Values per 100 g (or 100 ml) as printed; if the label only gives values per serving, convert them to 100 g"),
+});
+export type SaveProductInput = z.infer<typeof SaveProductInput>;
+
+export const SAVE_PRODUCT_TOOL: AiTool = {
+  name: "save_product",
+  description:
+    "Save a packaged product's nutrition label, read from the photo, under the barcode the person scanned, so scanning it again logs it without you. Call it once, when the context has label_barcode and a nutrition label is legible; log what they ate with log_items as usual.",
+  strict: false,
+  input_schema: strictJsonSchema(SaveProductInput) as AiTool["input_schema"],
+};
+
 export const ForgetInput = z.strictObject({
   id: z.string().describe("The id of the memory that no longer holds"),
 });

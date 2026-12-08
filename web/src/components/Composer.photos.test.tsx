@@ -509,4 +509,20 @@ describe("Composer photos", () => {
       expect(live()).toHaveLength(1);
     });
   });
+
+  it("sends the scanned barcode with the label's photo, so Zabaione keeps the label (2026-12-08)", async () => {
+    const fetchMock = mockFetch((url) =>
+      url === "/api/photos" ? uploaded("d".repeat(32)) : url.startsWith("/api/products/") ? jsonResponse({ error: "not_found" }, 404) : stored(),
+    );
+    renderWithProviders(<Composer date="2026-10-03" />);
+    await userEvent.click(screen.getByRole("button", { name: "Scan a barcode" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Barcode number" }), "8004030112417");
+    await userEvent.click(screen.getByRole("button", { name: "Look up" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Snap the nutrition label/ }));
+    await userEvent.upload(screen.getByLabelText("Add photos"), photoFile("label.jpg"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sentMessages(fetchMock.mock.calls)).toHaveLength(1));
+    expect(sentMessages(fetchMock.mock.calls)[0]).toMatchObject({ barcode: "8004030112417", photo_ids: ["d".repeat(32)], text: "Nutrition label, barcode 8004030112417:" });
+  });
 });

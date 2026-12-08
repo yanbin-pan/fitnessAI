@@ -47,13 +47,13 @@ export function getReply(sql: Sql, userMessageId: string): MessageRow | null {
 
 export function insertUserMessage(
   sql: Sql,
-  m: { id: string; date: string; text: string; photoIds: string[]; sentAt: string; nowIso: string },
+  m: { id: string; date: string; text: string; photoIds: string[]; sentAt: string; nowIso: string; barcode?: string | null },
 ): void {
   sql
     .insert(messages)
     .values({
       id: m.id, date: m.date, role: "user", text: m.text, photo_ids: m.photoIds, cards: [], status: "pending",
-      error_code: null, reply_to: null, sent_at: m.sentAt, created_at: m.nowIso,
+      error_code: null, reply_to: null, sent_at: m.sentAt, barcode: m.barcode ?? null, created_at: m.nowIso,
     })
     .run();
 }

@@ -239,6 +239,7 @@ export const fr: Messages = {
     saturatedByFood: "Graisses saturées, par aliment",
   },
   scan: {
+    fromLabel: "D'après votre étiquette",
     open: "Scanner un code-barres",
     close: "Fermer le scanner",
     hint: "Visez le code-barres",

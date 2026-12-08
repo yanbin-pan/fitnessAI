@@ -200,7 +200,10 @@ export const MessageInput = z
     date: IsoDate.optional(),
     text: z.string().trim().max(4000).default(""),
     photo_ids: z.array(PhotoId).max(MAX_PHOTOS_PER_MESSAGE).default([]),
+    /** The barcode of a product whose label is in the photos (2026-12-08): the coach saves what it reads under it. */
+    barcode: z.string().regex(BARCODE).nullish(),
   })
+  .refine((m) => m.barcode == null || m.photo_ids.length > 0, { message: "A label needs its photo", path: ["barcode"] })
   .refine((m) => m.text.length > 0 || m.photo_ids.length > 0, { message: "A message needs text or a photo", path: ["text"] })
   .refine((m) => new Set(m.photo_ids).size === m.photo_ids.length, { message: "Each photo can be attached once", path: ["photo_ids"] });
 export type MessageInput = z.infer<typeof MessageInput>;

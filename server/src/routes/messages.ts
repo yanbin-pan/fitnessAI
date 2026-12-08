@@ -128,7 +128,7 @@ export function registerMessageRoutes(app: FastifyInstance, appDeps: AppDeps): v
       const claimed = claimPhotos(tx, input.photo_ids, input.id);
       if (!claimed.ok) return claimed;
       ensureDay(tx, profile, date, nowIso);
-      insertUserMessage(tx, { id: input.id, date, text: input.text, photoIds: input.photo_ids, sentAt: sentAt.toISOString(), nowIso });
+      insertUserMessage(tx, { id: input.id, date, text: input.text, photoIds: input.photo_ids, sentAt: sentAt.toISOString(), nowIso, barcode: input.barcode });
       return claimed;
     });
     if (!claim.ok) return reply.code(claim.error === "photo_taken" ? 409 : 400).send({ error: claim.error });
