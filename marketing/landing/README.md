@@ -23,6 +23,14 @@ Call wrangler as `../../node_modules/.bin/wrangler` (or `npx` from this folder's
 
 Stored per sign-up: email, time, which form, the "heard" answer, UTM tags, the referring site's host only, country (from Cloudflare) and browser language. No cookies. `schema.sql` has the table.
 
+## Launch funnel (2026-12)
+
+- **Short links** in `public/_redirects` tag every visit: `/ig`, `/ig-dm`, `/tt`, `/paid-ig`, `/paid-tt`, and `/cr/<creator>` for each creator. Put `zabaione-waitlist.pages.dev/ig` (later `zabaione.app/ig`) in the Instagram bio, `/tt` in TikTok, `/ig-dm` in the ManyChat reply.
+- **Consent**: an unticked "Also send me occasional tips and news" box. Stored as `consent` (0/1). Only people with 1 get anything beyond launch news.
+- **Referral queue**: every sign-up gets a `code` and a share link `/r/<code>`. Friends who join with it are stored with `invited_by`. The thank-you box shows "You're #N", which is sign-up order moved up 50 places per friend (never above #1).
+- The CSV export adds `utm_content`, `consent`, `code`, `invited_by` and `friends`.
+- Existing database: apply `migrations/0002_launch_funnel.sql` once before deploying this version. `schema.sql` already has the new columns for a fresh database.
+
 ## First deploy (steps 1-5 done 2026-11-09; D1 in WEUR, live at zabaione-waitlist.pages.dev)
 
 Redeploy after changes: `node build.mjs && wrangler pages deploy --branch main`. In cloud sessions wrangler uses the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID env vars instead of `wrangler login`.
