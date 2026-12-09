@@ -1,0 +1,10 @@
+# Short links for the social launch. Each tags the visit so the waitlist
+# knows which channel (and which link) brought the sign-up in.
+/ig        /?utm_source=instagram&utm_medium=social&utm_campaign=launch&utm_content=bio  302
+/ig-dm     /?utm_source=instagram&utm_medium=dm&utm_campaign=launch&utm_content=dm       302
+/tt        /?utm_source=tiktok&utm_medium=social&utm_campaign=launch&utm_content=bio     302
+/paid-ig   /?utm_source=instagram&utm_medium=paid&utm_campaign=launch                    302
+/paid-tt   /?utm_source=tiktok&utm_medium=paid&utm_campaign=launch                       302
+/cr/:name  /?utm_source=creator&utm_medium=social&utm_campaign=launch&utm_content=:name  302
+# Referral links shown after sign-up: /r/<code> moves the sharer up the queue.
+/r/:code   /?r=:code  302

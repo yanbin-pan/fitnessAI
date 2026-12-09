@@ -91,6 +91,12 @@ button{font:inherit}
 .heard>span{font-size:14px}
 .heard .chips{display:flex;flex-wrap:wrap;gap:8px}
 .heard .chip{height:32px;padding:0 12px;font-size:13px}
+.consent{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+.consent input{width:18px;height:18px;accent-color:var(--accent-ink);margin:0}
+.referral{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.referral b{color:var(--accent-ink)}
+.ref-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ref-link{font-size:13px;padding:6px 10px;border-radius:10px;border:1px solid var(--edge);overflow-wrap:anywhere}
 .form-done .heard-thanks{margin-top:10px;font-size:14px;color:var(--accent-ink)}
 
 /* nav */

@@ -167,14 +167,39 @@ function attribution() {
   const q = new URLSearchParams(location.search);
   return {
     utm_source: q.get("utm_source") || undefined, utm_medium: q.get("utm_medium") || undefined,
-    utm_campaign: q.get("utm_campaign") || undefined, ref: document.referrer || undefined, lang: navigator.language,
+    utm_campaign: q.get("utm_campaign") || undefined, utm_content: q.get("utm_content") || undefined,
+    invite: q.get("r") || undefined, ref: document.referrer || undefined, lang: navigator.language,
   };
 }
 
-async function send(body: Record<string, unknown>) {
+type Place = { code?: string | null; position?: number | null };
+
+async function send(body: Record<string, unknown>): Promise<Place> {
   const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
+  return j;
+}
+
+// After sign-up: your place in the queue and a link that moves you up.
+function Referral({ place }: { place: Place }) {
+  const [copied, setCopied] = useState(false);
+  if (!place.code) return null;
+  const link = `${location.origin}/r/${place.code}`;
+  const share = async () => {
+    const text = "I'm on the Zabaione waitlist, a food and fitness coach that remembers your week. Join me:";
+    if (navigator.share) { navigator.share({ title: "Zabaione", text, url: link }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* the link is shown anyway */ }
+  };
+  return (
+    <div className="referral">
+      {place.position ? <span>You're <b>#{place.position}</b> in the queue. Each friend who joins with your link moves you up 50 places.</span> : null}
+      <div className="ref-row">
+        <code className="ref-link">{link.replace(/^https?:\/\//, "")}</code>
+        <button type="button" className="chip raised-sm" onClick={share}>{copied ? "Copied" : "Share"}</button>
+      </div>
+    </div>
+  );
 }
 
 function Heard({ email }: { email: string }) {
@@ -196,6 +221,8 @@ function WaitlistForm({ id }: { id: string }) {
   const [state, setState] = useState<"idle" | "pending" | "done" | "error" | "failed">("idle");
   const [email, setEmail] = useState("");
   const [hp, setHp] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [place, setPlace] = useState<Place>({});
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = email.trim();
@@ -203,7 +230,7 @@ function WaitlistForm({ id }: { id: string }) {
     setState("pending");
     if (!LIVE) { window.setTimeout(() => setState("done"), reduceMotion() ? 0 : 700); return; }
     try {
-      await send({ email: clean, form: id === "email-top" ? "top" : "bottom", hp, t: Math.round(performance.now()), ...attribution() });
+      setPlace(await send({ email: clean, form: id === "email-top" ? "top" : "bottom", consent, hp, t: Math.round(performance.now()), ...attribution() }));
       setState("done");
     } catch (err) {
       setState(String((err as Error).message) === "invalid_email" ? "error" : "failed");
@@ -215,6 +242,7 @@ function WaitlistForm({ id }: { id: string }) {
         {LIVE ? <>
           <b>You're on the list.</b>
           <span>We'll email {email.trim()} when your companion is ready.</span>
+          <Referral place={place} />
           <Heard email={email.trim()} />
         </> : <>
           <b>Thanks, that's how it will work.</b>
@@ -225,7 +253,7 @@ function WaitlistForm({ id }: { id: string }) {
   }
   const msg = state === "error" ? "That email doesn't look right. Check for a typo."
     : state === "failed" ? "We couldn't save that just now. Try again in a moment."
-    : LIVE ? <>Only launch news, never shared. <a href="/privacy">Privacy</a></>
+    : LIVE ? <>Your email is never shared. <a href="/privacy">Privacy</a></>
     : "Preview page: sign-ups aren't connected here.";
   return (
     <form className="wl" onSubmit={submit} noValidate>
@@ -238,6 +266,7 @@ function WaitlistForm({ id }: { id: string }) {
       {/* Honeypot: hidden from people and screen readers, bots tend to fill it. */}
       <input className="hp" type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={(e) => setHp(e.target.value)} />
       <ClickSpark><button className="btn primary" type="submit" disabled={state === "pending"}>{state === "pending" ? <><span className="spin" aria-hidden="true" />Joining…</> : "Join the waitlist"}</button></ClickSpark>
+      <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Also send me occasional tips and news (optional)</label>
       <p id={`${id}-msg`} className={`form-msg ${state === "error" || state === "failed" ? "err" : ""}`} aria-live="polite">{msg}</p>
     </form>
   );
