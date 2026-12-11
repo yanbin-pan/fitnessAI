@@ -1,6 +1,4 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LOOK } from "./look.ts";
 import type { CompanionId } from "../shared.ts";
 import { buildAnimal, clamp, facet, lerp, smooth } from "./animal.ts";
 import type { Animal } from "./animal.ts";
@@ -201,7 +199,7 @@ function castOf(companion: CompanionId, tex: Textures, plinthMat: THREE.Material
   const radius = cfg.muzzle === "trunk" ? 1.3 : cfg.yuzu ? 1.25 : PLINTH_R;
   const holder = new THREE.Group();
   if (withPlinth) {
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.06, 0.16, 9), plinthMat);
+    const plinth = new THREE.Mesh(facet(new THREE.CylinderGeometry(radius, radius + 0.06, 0.16, 9), 0.0), plinthMat);
     plinth.position.y = -0.08;
     holder.add(plinth);
   }
@@ -278,15 +276,6 @@ function plinthColour(host: HTMLElement): string {
 
 /** Draws `options.companion` into a canvas appended to `host`, sized to it, until disposed. */
 /** A warm light from behind and to the right, picking out the silhouette so the companion lifts off its background. */
-/** Glossy and velvety looks need something to reflect: a soft studio room, dimmed so the key light still leads. */
-function lookEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-  if (LOOK.surface === "matte") return;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = LOOK.surface === "glaze" ? 0.12 : 0.05;
-  pmrem.dispose();
-}
-
 function rimLight(): THREE.DirectionalLight {
   const rim = new THREE.DirectionalLight(0xffd9a0, 1.1 * LEGACY_LIGHT);
   rim.position.set(6, 3, -4);
@@ -310,7 +299,6 @@ export function createStage(host: HTMLElement, options: StageOptions): Stage {
   sun.position.set(-3, 8, 7);
   scene.add(sun);
   scene.add(rimLight());
-  lookEnvironment(renderer, scene);
 
   const tex = makeTextures();
   const plinthMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: plinthColour(host) });
@@ -561,7 +549,6 @@ export function companionStills(ids: readonly CompanionId[], size: number): Reco
   sun.position.set(-3, 8, 7);
   scene.add(sun);
   scene.add(rimLight());
-  lookEnvironment(renderer, scene);
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   const f = Math.tan(THREE.MathUtils.degToRad(14));
   const { hh, lookY, rise } = FRAMES.mini;
