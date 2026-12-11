@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Species } from "./species.ts";
+import { LOOK, lookMaterial } from "./look.ts";
 
 // The low-poly seated companion (2026-10-08 companions design §2–3), ported from the reference prototype's
 // buildAnimal() and update(): the same geometry, numbers and timing. Every animal owns its materials, so two on screen
@@ -17,15 +19,11 @@ const hash = (n: number) => {
   return s - Math.floor(s);
 };
 
-/**
- * How much of each part's jitter is applied. Halved in the 2026-12 polish so the folds read cleaner and more premium
- * on video (the reels use the app's own renders), while keeping the hand-folded look.
- */
-const FACET_SOFTEN = 0.5;
-
 /** Nudges each vertex by a small offset keyed by its position, so shared vertices stay welded: the hand-folded look. */
-export function facet<G extends THREE.BufferGeometry>(geo: G, jitter: number): G {
-  const amt = jitter * FACET_SOFTEN;
+export function facet<G extends THREE.BufferGeometry>(source: G, jitter: number): G {
+  // Smooth looks weld the faces first, so the normals blend across edges instead of showing every fold.
+  const geo = (LOOK.smooth ? mergeVertices(source.deleteAttribute("normal").deleteAttribute("uv")) : source) as G;
+  const amt = jitter * LOOK.facet;
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = +p.getX(i).toFixed(3), y = +p.getY(i).toFixed(3), z = +p.getZ(i).toFixed(3);
@@ -36,7 +34,7 @@ export function facet<G extends THREE.BufferGeometry>(geo: G, jitter: number): G
   return geo;
 }
 
-const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
+const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d + LOOK.detail);
 
 interface MatOpts {
   smooth?: boolean;
@@ -78,9 +76,10 @@ export interface Animal {
 export function buildAnimal(cfg: Species, reduce: boolean): Animal {
   const mats: THREE.MeshStandardMaterial[] = [];
   const mat = (hex: string, opts: MatOpts = {}) => {
-    const m = new THREE.MeshStandardMaterial({
-      color: hex, roughness: 0.9, metalness: 0, flatShading: !opts.smooth, side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
-    });
+    const params: THREE.MeshStandardMaterialParameters = {
+      color: hex, roughness: 0.9, metalness: 0, flatShading: !(opts.smooth || LOOK.smooth), side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
+    };
+    const m = opts.keep ? new THREE.MeshStandardMaterial(params) : lookMaterial(params);
     if (opts.opacity !== undefined) {
       m.transparent = true;
       m.opacity = opts.opacity;
@@ -95,10 +94,16 @@ export function buildAnimal(cfg: Species, reduce: boolean): Animal {
   const inkMat = mat("#1F1A18", { keep: true });
   const mouthMat = mat("#3A2A26", { keep: true, double: true });
   const tongueMat = mat("#E9787A", { keep: true, double: true });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const makeEye = () => {
     const g = new THREE.Group();
-    const dot = new THREE.Mesh(facet(new THREE.IcosahedronGeometry(0.045, 0), 0.006), inkMat);
-    dot.scale.z = 0.6;
+    const dot = new THREE.Mesh(facet(new THREE.IcosahedronGeometry(0.045, LOOK.smooth ? 2 : 0), 0.006), inkMat);
+    dot.scale.set(LOOK.eye, LOOK.eye * (LOOK.catchlight ? 1.12 : 1), 0.6);
+    if (LOOK.catchlight) {
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), glintMat);
+      glint.position.set(0.014, 0.018, 0.04);
+      dot.add(glint);
+    }
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.011, 6, 12, Math.PI), inkMat);
     arc.position.y = -0.012;
     arc.visible = false;
@@ -162,6 +167,7 @@ export function buildAnimal(cfg: Species, reduce: boolean): Animal {
 
   const head = new THREE.Group();
   head.position.set(0, B.headY, B.headZ);
+  head.scale.setScalar(LOOK.head);
   body.add(head);
   const hs = cfg.headScale ?? [1, 0.92, 0.95];
   const skull = P(ico(B.headR, 1), F, 0.05);
@@ -449,7 +455,7 @@ export function buildAnimal(cfg: Species, reduce: boolean): Animal {
   frown.position.set(0, mouthY - 0.04, mouthZ);
   open.position.set(0, mouthY + 0.02, mouthZ);
   head.add(smile, frown, open);
-  const blushMat = mat("#EE8F86", { keep: true, opacity: 0.5 });
+  const blushMat = mat("#EE8F86", { keep: true, opacity: LOOK.blush });
   for (const s of [-1, 1]) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 8), blushMat);
     b.scale.set(1, 0.55, 0.4);
@@ -796,7 +802,7 @@ export function buildAnimal(cfg: Species, reduce: boolean): Animal {
       open.visible = !frown.visible && !uneasy && openK > 0.5;
       smile.visible = !frown.visible && !uneasy && !open.visible && !oMouth.visible;
       open.scale.setScalar(0.7 + 0.4 * openK + Math.sin(t * 8) * 0.05 * x);
-      blushMat.opacity = lerp(lerp(0.35, 0.9, Math.max(x, tap)) * (1 - u * 0.9), 0.3, o);
+      blushMat.opacity = Math.min(1, lerp(lerp(0.35, 0.9, Math.max(x, tap)) * (1 - u * 0.9), 0.3, o) * (LOOK.blush / 0.5));
       bagMat.opacity = Math.max(smooth(u, 0.2, 0.7), o * 0.6) * 0.55;
       for (const m of [smile, wobble, open, frown]) m.rotation.z = (m === smile ? Math.PI : 0) + 0.28 * al; // lopsided mouth
       flushMat.opacity = al * 0.75;
