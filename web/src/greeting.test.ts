@@ -45,6 +45,12 @@ describe("greetingMoment", () => {
     expect(greetingMoment(dayView({ ...logged, totals: ate(1700) }), at(19))).toEqual({ moment: "eveningRoom", left: 610 });
     expect(greetingMoment(dayView({ ...logged, totals: ate(900) }), at(13)).moment).toBe("going");
   });
+
+  it("counts kcal left the same way as the ring: rounded target minus rounded eaten", () => {
+    const t = { kcal: 2312, protein_g: 150, carbs_g: 260, fat_g: 75, fibre_g: 30 };
+    const view = dayView({ entries: [breakfast], totals: ate(966.4), targets: { base: t, adjusted: t, add_back_kcal: 0, workout_kcal: 0 } });
+    expect(greetingMoment(view, at(19)).left).toBe(1344); // the ring shows 2310 - 966
+  });
 });
 
 describe("greetingFor", () => {
