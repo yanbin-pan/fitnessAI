@@ -275,6 +275,13 @@ function plinthColour(host: HTMLElement): string {
 }
 
 /** Draws `options.companion` into a canvas appended to `host`, sized to it, until disposed. */
+/** A warm light from behind and to the right, picking out the silhouette so the companion lifts off its background. */
+function rimLight(): THREE.DirectionalLight {
+  const rim = new THREE.DirectionalLight(0xffd9a0, 1.1 * LEGACY_LIGHT);
+  rim.position.set(6, 3, -4);
+  return rim;
+}
+
 export function createStage(host: HTMLElement, options: StageOptions): Stage {
   const reduce = prefersReducedMotion();
   const frame = FRAMES[options.framing];
@@ -291,9 +298,7 @@ export function createStage(host: HTMLElement, options: StageOptions): Stage {
   const sun = new THREE.DirectionalLight(0xffffff, 0.85 * LEGACY_LIGHT);
   sun.position.set(-3, 8, 7);
   scene.add(sun);
-  const rim = new THREE.DirectionalLight(0xffffff, 0.3 * LEGACY_LIGHT);
-  rim.position.set(6, 3, -4);
-  scene.add(rim);
+  scene.add(rimLight());
 
   const tex = makeTextures();
   const plinthMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color: plinthColour(host) });
@@ -543,6 +548,7 @@ export function companionStills(ids: readonly CompanionId[], size: number): Reco
   const sun = new THREE.DirectionalLight(0xffffff, 0.85 * LEGACY_LIGHT);
   sun.position.set(-3, 8, 7);
   scene.add(sun);
+  scene.add(rimLight());
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   const f = Math.tan(THREE.MathUtils.degToRad(14));
   const { hh, lookY, rise } = FRAMES.mini;
