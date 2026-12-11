@@ -8,3 +8,9 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Xcode (ios/project.yml is the source of truth)
+ios/*.xcodeproj/
+ios/build/
+xcuserdata/
+DerivedData/

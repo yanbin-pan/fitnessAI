@@ -1,3 +1,5 @@
+import type { AppleConfig } from "./auth/apple.ts";
+
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
@@ -25,8 +27,12 @@ export interface Config {
   metricsPort: number;
   dataDir: string;
   webDist: string | null;
-  /** Null only in development with DEV_AUTH_EMAIL. */
+  /** Cloudflare Access (the web app on the Pi). Null in development with DEV_AUTH_EMAIL, or where only the iOS app signs in. */
   access: AccessConfig | null;
+  /** Sign in with Apple for the native apps: set when APPLE_CLIENT_IDS and SESSION_SECRET are. */
+  apple: AppleConfig | null;
+  /** Everyone besides the owner who may sign in (ALLOWED_EMAILS), however they sign in. */
+  allowedEmails: readonly string[];
   devAuthEmail: string | null;
   /** The owner: OWNER_EMAIL, or DEV_AUTH_EMAIL when development skips Access (2.2 §3). */
   ownerEmail: string;
@@ -90,11 +96,23 @@ export function loadConfig(env: Env): Config {
   const teamDomain = trimmed(env, "ACCESS_TEAM_DOMAIN");
   const audience = trimmed(env, "ACCESS_AUD");
   const ownerEmail = trimmed(env, "OWNER_EMAIL")?.toLowerCase() ?? null;
+  const allowedEmails = emailList(env, "ALLOWED_EMAILS").filter((email) => email !== ownerEmail);
+
+  // Sign in with Apple needs both its bundle ids and the key that signs our own sessions.
+  const clientIds = (env.APPLE_CLIENT_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  const sessionSecret = trimmed(env, "SESSION_SECRET");
+  let apple: AppleConfig | null = null;
+  if (clientIds.length > 0 || sessionSecret) {
+    if (clientIds.length === 0 || !sessionSecret) throw new ConfigError("APPLE_CLIENT_IDS and SESSION_SECRET must be set together");
+    if (sessionSecret.length < 32) throw new ConfigError("SESSION_SECRET must be at least 32 characters");
+    if (!ownerEmail) throw new ConfigError("OWNER_EMAIL must be set to sign in with Apple");
+    apple = { clientIds, sessionSecret, testJwks: nodeEnv === "production" ? null : trimmed(env, "APPLE_TEST_JWKS") };
+  }
+
   let access: AccessConfig | null = null;
   if (teamDomain && audience && ownerEmail) {
-    const allowedEmails = emailList(env, "ALLOWED_EMAILS").filter((email) => email !== ownerEmail);
     access = { teamDomain, audience, ownerEmail, allowedEmails, testJwks: nodeEnv === "production" ? null : trimmed(env, "ACCESS_TEST_JWKS") };
-  } else if (!devAuthEmail) {
+  } else if (!devAuthEmail && !apple) {
     throw new ConfigError(
       "ACCESS_TEAM_DOMAIN, ACCESS_AUD and OWNER_EMAIL must all be set. Refusing to start: without them no request can be authenticated.",
     );
@@ -106,7 +124,7 @@ export function loadConfig(env: Env): Config {
   }
 
   // The development bypass signs its one person in as the owner; otherwise the owner is OWNER_EMAIL.
-  const owner = devAuthEmail ?? access?.ownerEmail ?? null;
+  const owner = devAuthEmail ?? ownerEmail;
   if (owner === null) throw new ConfigError("OWNER_EMAIL must be set"); // unreachable: refused above already
 
   return {
@@ -116,6 +134,8 @@ export function loadConfig(env: Env): Config {
     dataDir: trimmed(env, "DATA_DIR") ?? "./.data",
     webDist: trimmed(env, "WEB_DIST"),
     access,
+    apple,
+    allowedEmails,
     devAuthEmail,
     ownerEmail: owner,
     anthropic: {
