@@ -1,4 +1,5 @@
 import type { Messages } from "./i18n/index.tsx";
+import { kcal10 } from "./format.ts";
 import type { DayView } from "./shared.ts";
 
 export type GreetingMoment = keyof Messages["greeting"];
@@ -15,7 +16,8 @@ const EVENING_ROOM_KCAL = 300;
 export function greetingMoment(view: DayView, now: Date): { moment: GreetingMoment; left: number } {
   const hour = now.getHours();
   const target = view.targets.adjusted;
-  const left = Math.round(target.kcal - view.totals.kcal);
+  // The same sum as the ring and the summary line (rounded target minus rounded eaten), so the numbers always agree.
+  const left = kcal10(target.kcal) - Math.round(view.totals.kcal);
   const logged = view.entries.length > 0;
   const pick = (moment: GreetingMoment) => ({ moment, left });
   if (hour < 5) return pick("lateNight");
