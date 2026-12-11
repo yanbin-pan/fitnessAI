@@ -1,6 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import type { AiClient } from "./ai/client.ts";
 import type { Verifier } from "./auth/access.ts";
+import type { AppleSignIn } from "./auth/apple.ts";
 import type { Sql } from "./db/types.ts";
 import type { Metrics } from "./metrics.ts";
 import type { People, Person } from "./people/people.ts";
@@ -11,7 +12,10 @@ import type { WeatherSource } from "./weather/openMeteo.ts";
 export interface AppDeps {
   /** Everyone's data: a database and a photo folder per person (2.2 §4). */
   people: People;
+  /** Cloudflare Access: the web app's sign-in (`Cf-Access-Jwt-Assertion`). */
   verifier: Verifier;
+  /** Sign in with Apple and its sessions (`Authorization: Bearer`) for the native apps; null or absent where it is off. */
+  appleSignIn?: AppleSignIn | null;
   now: () => Date;
   /** The built PWA (web/dist); null in development and in tests. */
   webDist: string | null;

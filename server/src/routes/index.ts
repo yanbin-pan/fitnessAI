@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../deps.ts";
+import { registerAccountRoutes } from "./account.ts";
 import { registerCompanionRoutes } from "./companion.ts";
 import { registerDayRoutes } from "./days.ts";
 import { registerEntryRoutes } from "./entries.ts";
@@ -17,6 +18,7 @@ import { registerTipRoutes } from "./tips.ts";
 
 export function registerRoutes(app: FastifyInstance, deps: AppDeps): void {
   registerHealth(app);
+  registerAccountRoutes(app, deps);
   registerProfileRoutes(app, deps);
   registerDayRoutes(app, deps);
   registerEntryRoutes(app, deps);

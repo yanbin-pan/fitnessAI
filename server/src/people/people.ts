@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Identity } from "../auth/access.ts";
-import { PERSON_KEY, preparePersonDir } from "../db/location.ts";
+import { PERSON_KEY, personPaths, preparePersonDir } from "../db/location.ts";
 import { openDatabase } from "../db/open.ts";
 import type { OpenDatabase } from "../db/open.ts";
 import type { Sql } from "../db/types.ts";
@@ -53,6 +53,8 @@ export interface People {
   keys(): string[];
   /** The stores open now (startup opens everyone's), so a reader can skip opening any. */
   opened(): Store[];
+  /** Closes a person's databases and deletes their whole folder: databases, photos and snapshots (account deletion). */
+  remove(key: string): void;
   /** Only startup may wait out an old pod's lock (P2); afterwards a locked database is refused at once. */
   stopWaitingForLocks(): void;
   close(): void;
@@ -126,6 +128,13 @@ export function createPeople(opts: { dataDir: string }): People {
     },
     opened() {
       return [...open.values()].map(({ store: opened }) => opened);
+    },
+    remove(key) {
+      const dir = personPaths(opts.dataDir, key).dir;
+      const existing = open.get(key);
+      open.delete(key);
+      existing?.close();
+      fs.rmSync(dir, { recursive: true, force: true });
     },
     stopWaitingForLocks() {
       lockWaitMs = 0;

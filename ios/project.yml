@@ -1,0 +1,108 @@
+# Generate Zabaione.xcodeproj with XcodeGen: `brew install xcodegen && xcodegen` (see README.md).
+# The .xcodeproj is not committed; this file is the source of truth for targets and settings.
+name: Zabaione
+options:
+  bundleIdPrefix: app.zabaione
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: ""  # set to your Apple team id in Xcode, or here
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+configs:
+  Debug: debug
+  Release: release
+
+targets:
+  Zabaione:
+    type: application
+    platform: iOS
+    sources:
+      - Zabaione
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.zabaione.ios
+        PRODUCT_NAME: Zabaione
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Zabaione/Zabaione.entitlements
+      configs:
+        Debug:
+          API_BASE_URL: http://localhost:8080
+        Release:
+          API_BASE_URL: https://api.zabaione.app
+    info:
+      path: Zabaione/Info.plist
+      properties:
+        CFBundleDisplayName: Zabaione
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ZabaioneAPIBaseURL: $(API_BASE_URL)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSCameraUsageDescription: Zabaione uses the camera to log meals from a photo or a barcode.
+        NSHealthShareUsageDescription: Zabaione reads your workouts, steps, sleep and weight so your coach knows how your week is going.
+        NSHealthUpdateUsageDescription: Zabaione saves the meals you log as dietary energy and macros in Apple Health.
+        NSMicrophoneUsageDescription: Zabaione listens when you log a meal by voice.
+    dependencies:
+      - target: ZabaioneWidgets
+      - target: ZabaioneWatch
+
+  ZabaioneWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ZabaioneWidgets
+      - Shared/TodaySnapshot.swift  # not WatchSync: extensions can't use WatchConnectivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.zabaione.ios.widgets
+        CODE_SIGN_ENTITLEMENTS: ZabaioneWidgets/ZabaioneWidgets.entitlements
+    info:
+      path: ZabaioneWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Zabaione
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  ZabaioneWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - ZabaioneWatch
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.zabaione.ios.watchkitapp
+        PRODUCT_NAME: Zabaione
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Zabaione
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: app.zabaione.ios
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
+        CODE_SIGN_ENTITLEMENTS: ZabaioneWatch/ZabaioneWatch.entitlements
+
+  ZabaioneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ZabaioneTests
+    dependencies:
+      - target: Zabaione
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Zabaione:
+    build:
+      targets:
+        Zabaione: all
+        ZabaioneTests: [test]
+    test:
+      targets:
+        - ZabaioneTests

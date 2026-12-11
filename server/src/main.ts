@@ -1,6 +1,8 @@
 import { anthropicClient } from "./ai/anthropic.ts";
 import { buildApp } from "./app.ts";
-import { createVerifier, devVerifier } from "./auth/access.ts";
+import { AuthError, createVerifier, devVerifier } from "./auth/access.ts";
+import type { Verifier } from "./auth/access.ts";
+import { createAppleSignIn } from "./auth/apple.ts";
 import { loadConfig } from "./config.ts";
 import { moveOwnerIn } from "./db/location.ts";
 import { startInsights, startNightlySnapshot, startRetention } from "./jobs.ts";
@@ -22,8 +24,15 @@ const people = createPeople({ dataDir: config.dataDir });
 // start, loudly, as it always did. A lock left by the previous pod is waited out here, at startup, never inside a request (P2).
 const owner = people.store(ownerKey);
 
-// loadConfig guarantees Access settings whenever the development bypass is off.
-const verifier = config.devAuthEmail ? devVerifier(config.devAuthEmail) : createVerifier(config.access!);
+// Without Access (an iOS-only deployment such as Fly.io) every Access assertion is refused; loadConfig guarantees one
+// way of signing in.
+const refuseAll: Verifier = {
+  async verify() {
+    throw new AuthError("Cloudflare Access is not configured");
+  },
+};
+const verifier = config.devAuthEmail ? devVerifier(config.devAuthEmail) : config.access ? createVerifier(config.access) : refuseAll;
+const appleSignIn = config.apple ? createAppleSignIn(config.apple, { ownerEmail: config.ownerEmail, allowedEmails: config.allowedEmails }) : null;
 const ai = config.anthropic.apiKey
   ? anthropicClient({
       apiKey: config.anthropic.apiKey,
@@ -34,7 +43,7 @@ const ai = config.anthropic.apiKey
   : null;
 // The metrics name everyone on the list by email, so the owner's dashboard shows who is who; a guest taken off the list
 // is named by short id. The logs keep using short ids.
-const listed = [config.ownerEmail, ...(config.access?.allowedEmails ?? [])];
+const listed = [config.ownerEmail, ...config.allowedEmails];
 const metrics = createMetrics(new Map(listed.map((email) => [personKey(email), email])));
 // So a restart doesn't hide anyone's first request or message from increase() and rate(). The people on the list, not the folders
 // under users/: those still include guests who were taken off it.
@@ -45,6 +54,7 @@ seedPeople(
 const app = buildApp({
   people,
   verifier,
+  appleSignIn,
   ai,
   now: () => new Date(),
   webDist: config.webDist,

@@ -59,18 +59,21 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   }
 
   // Fail closed: everything under /api except the health probe needs a signed-in person's
-  // Access token (spec §13). A refusal carries no body.
+  // Access token (spec §13) or, from the native apps, a session from Sign in with Apple. Signing in itself is public. A refusal carries no body.
   // The router decodes percent-escapes and absolute-form targets before matching
   // ("/%61pi/x" reaches /api/x), so the matched route counts as well as the raw path.
   app.addHook("onRequest", async (req, reply) => {
     const route = req.routeOptions.url;
-    if (route === "/api/health") return;
+    if (route === "/api/health" || route === "/api/auth/apple") return;
     if (!isApi(route) && !isApi(pathOf(req.url))) return;
+    // The native apps send our own session as a bearer token; the web app behind Cloudflare sends Access's assertion.
+    const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+    const sessions = bearer && deps.appleSignIn ? deps.appleSignIn.sessions : null;
     const header = req.headers["cf-access-jwt-assertion"];
-    const token = typeof header === "string" ? header : "";
+    const token = sessions ? bearer! : typeof header === "string" ? header : "";
     let identity: Identity;
     try {
-      identity = await deps.verifier.verify(token);
+      identity = await (sessions ?? deps.verifier).verify(token);
     } catch (err) {
       // Say why, never what: no token, email or payload. Requests without a token (probes,
       // stray scanners) stay quiet. jose's claim errors carry the payload, so never log `err`.
