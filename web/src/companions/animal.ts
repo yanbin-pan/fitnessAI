@@ -17,8 +17,15 @@ const hash = (n: number) => {
   return s - Math.floor(s);
 };
 
+/**
+ * How much of each part's jitter is applied. Halved in the 2026-12 polish so the folds read cleaner and more premium
+ * on video (the reels use the app's own renders), while keeping the hand-folded look.
+ */
+const FACET_SOFTEN = 0.5;
+
 /** Nudges each vertex by a small offset keyed by its position, so shared vertices stay welded: the hand-folded look. */
-export function facet<G extends THREE.BufferGeometry>(geo: G, amt: number): G {
+export function facet<G extends THREE.BufferGeometry>(geo: G, jitter: number): G {
+  const amt = jitter * FACET_SOFTEN;
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = +p.getX(i).toFixed(3), y = +p.getY(i).toFixed(3), z = +p.getZ(i).toFixed(3);
