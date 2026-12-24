@@ -44,6 +44,22 @@ describe("carb partners and walks", () => {
     expect(mealGlucose(lunch, [lunch, late])?.walked).toBe(false);
   });
 
+  it("counts cards logged close together as one meal, chipped once on its main card", () => {
+    const pasta = entry("2026-10-07T12:30:00.000Z", [PASTA]);
+    const steak = entry("2026-10-07T12:40:00.000Z", [sampleFood({ name: "Steak", carbs_g: 0, protein_g: 40 })]);
+    const salad = entry("2026-10-07T13:20:00.000Z", [SALAD]);
+    const day = [pasta, steak, salad];
+    expect(mealGlucose(pasta, day)).toEqual({ carbs_g: 95, partner: "partner", walked: false });
+    expect(mealGlucose(steak, day)).toBeNull();
+    expect(mealGlucose(salad, day)).toBeNull();
+    // A salad two hours later is another sitting: the pasta went alone.
+    const late = entry("2026-10-07T14:30:00.000Z", [SALAD]);
+    expect(mealGlucose(pasta, [pasta, late])?.partner).toBe("alone");
+    // The walk tip times from the sitting's last card, and names the main one.
+    expect(walkTipMeal(day, new Date("2026-10-07T13:30:00.000Z"))).toBeNull();
+    expect(walkTipMeal([pasta, late], new Date("2026-10-07T13:00:00.000Z"))?.id).toBe(pasta.id);
+  });
+
   it("leaves small meals and drinks-only entries alone", () => {
     expect(mealGlucose(entry("2026-10-07T08:00:00.000Z", [sampleFood({ carbs_g: 20 })]), [])).toBeNull();
     expect(mealGlucose(entry("2026-10-07T08:00:00.000Z", [], [WALK]), [])).toBeNull();

@@ -58,23 +58,57 @@ export function walkedAfter(meal: Entry, entries: readonly Entry[]): boolean {
   });
 }
 
-/** The meal's carbs, partner and walk; null when the entry is not a carb-heavy meal. `entries` holds the day's others. */
+/**
+ * Food cards logged this close together are one sitting: pasta, then a steak, then a salad, each on its own card, are
+ * one lunch. Chained, so each card needs only to be this close to the one before it.
+ */
+export const SITTING_GAP_MIN = 45;
+
+/** The food entries eaten in the same sitting as `entry` (itself included), oldest first. */
+export function sittingOf(entry: Entry, entries: readonly Entry[]): Entry[] {
+  const foods = [...entries.filter((e) => e.foods.length > 0 && e.id !== entry.id), entry].sort((a, b) => a.logged_at.localeCompare(b.logged_at));
+  const at = foods.indexOf(entry);
+  let start = at;
+  while (start > 0 && minutesBetween(foods[start - 1].logged_at, foods[start].logged_at) <= SITTING_GAP_MIN) start--;
+  let end = at;
+  while (end < foods.length - 1 && minutesBetween(foods[end].logged_at, foods[end + 1].logged_at) <= SITTING_GAP_MIN) end++;
+  return foods.slice(start, end + 1);
+}
+
+/** The card a sitting's chip goes on: the one with the most carbohydrate, the earliest on a tie. */
+const mainOf = (sitting: readonly Entry[]) => sitting.reduce((best, e) => (carbsOf(e) > carbsOf(best) ? e : best));
+
+/** The whole sitting as one entry, for the carb and partner checks. */
+const asOne = (sitting: readonly Entry[]): Entry => ({ ...sitting[0], foods: sitting.flatMap((e) => e.foods), exercises: [] });
+
+/**
+ * The meal's carbs, partner and walk, counting every card of its sitting; `entries` holds the day's others. Null unless
+ * the sitting is carb-heavy and `entry` is its main card, so a meal is counted, and chipped, once.
+ */
 export function mealGlucose(entry: Entry, entries: readonly Entry[]): MealGlucose | null {
-  if (!isCarbHeavy(entry)) return null;
-  return { carbs_g: Math.round(carbsOf(entry)), partner: hasPartner(entry) ? "partner" : "alone", walked: walkedAfter(entry, entries) };
+  if (entry.foods.length === 0) return null;
+  const sitting = sittingOf(entry, entries);
+  if (mainOf(sitting) !== entry) return null;
+  const meal = asOne(sitting);
+  if (!isCarbHeavy(meal)) return null;
+  const last = sitting[sitting.length - 1];
+  return { carbs_g: Math.round(carbsOf(meal)), partner: hasPartner(meal) ? "partner" : "alone", walked: walkedAfter(last, entries) };
 }
 
 /**
- * The carb-heavy meal a walk tip is for at `now`: eaten WALK_TIP_FROM_MIN to WALK_TIP_UNTIL_MIN ago, big or without a
- * partner, and no activity logged since. The latest such meal, or null.
+ * The carb-heavy meal a walk tip is for at `now`: its sitting ended WALK_TIP_FROM_MIN to WALK_TIP_UNTIL_MIN ago, it was
+ * big or without a partner, and no activity was logged since. Its main card, the latest such meal, or null.
  */
 export function walkTipMeal(entries: readonly Entry[], now: Date): Entry | null {
   const candidates = entries.filter((e) => {
-    if (!isCarbHeavy(e)) return false;
-    const ago = (now.getTime() - Date.parse(e.logged_at)) / 60_000;
+    const meal = mealGlucose(e, entries);
+    if (!meal) return false;
+    const sitting = sittingOf(e, entries);
+    const ended = sitting[sitting.length - 1].logged_at;
+    const ago = (now.getTime() - Date.parse(ended)) / 60_000;
     if (ago < WALK_TIP_FROM_MIN || ago > WALK_TIP_UNTIL_MIN) return false;
-    if (carbsOf(e) < WALK_TIP_CARBS_G && hasPartner(e)) return false;
-    return !entries.some((x) => x.exercises.length > 0 && Date.parse(x.logged_at) > Date.parse(e.logged_at));
+    if (meal.carbs_g < WALK_TIP_CARBS_G && meal.partner === "partner") return false;
+    return !entries.some((x) => x.exercises.length > 0 && Date.parse(x.logged_at) > Date.parse(ended));
   });
   return candidates.sort((a, b) => b.logged_at.localeCompare(a.logged_at))[0] ?? null;
 }
