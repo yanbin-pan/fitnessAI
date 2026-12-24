@@ -8,6 +8,13 @@
       "when": 1792442827781,
       "tag": "0000_health_records",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798130800621,
+      "tag": "0001_glucose_readings",
+      "breakpoints": true
     }
   ]
 }

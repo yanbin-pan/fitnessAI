@@ -3,13 +3,13 @@ import { ensureDay } from "../days/days.ts";
 import type { Sql } from "../db/types.ts";
 import { getEntry, insertEntry, itemsOf, mergeEntries, replaceEntryItems } from "../log/entries.ts";
 import type { EntryBefore, ExerciseItemData, FoodItemData, NewEntry } from "../log/entries.ts";
-import { MAX_BACKDATE_DAYS, TIME_HHMM, daysBetween, isIsoDate } from "../shared.ts";
-import type { EntrySource, Profile } from "../shared.ts";
+import { MAX_BACKDATE_DAYS, READING_MAX_MMOL, READING_MIN_MMOL, TIME_HHMM, daysBetween, isIsoDate, toMmol } from "../shared.ts";
+import type { EntrySource, GlucoseReading, Profile } from "../shared.ts";
 import { exerciseKcal } from "../targets/targets.ts";
 import { localDate, zonedTimeToInstant } from "../time.ts";
 import { MEMORY_ID, deleteMemory, getMemory, newMemoryId, saveMemory } from "../memories/memories.ts";
 import type { MemoryInput } from "../shared.ts";
-import { ForgetInput, LogItemsInput, MergeEntriesInput, RememberInput, SaveProductInput, UpdateEntryInput, amountIssues } from "./tools.ts";
+import { ForgetInput, LogGlucoseInput, LogItemsInput, MergeEntriesInput, RememberInput, SaveProductInput, UpdateEntryInput, amountIssues } from "./tools.ts";
 import { saveLabel } from "../products/products.ts";
 import type { FoundProduct } from "../products/off.ts";
 import type { Catalogue } from "../products/catalogue.ts";
@@ -29,10 +29,12 @@ export interface Staging {
   forget: Set<string>;
   /** A product label read from a photo, to keep under its barcode (2026-12-08). */
   product: { barcode: string; product: FoundProduct } | null;
+  /** Blood sugar readings (2026-12-24), written to health.db once the message's own transaction has committed. */
+  readings: GlucoseReading[];
 }
 
 export function newStaging(): Staging {
-  return { creates: [], updates: new Map(), merges: [], remember: new Map(), forget: new Set(), product: null };
+  return { creates: [], updates: new Map(), merges: [], remember: new Map(), forget: new Set(), product: null, readings: [] };
 }
 
 export interface ToolContext {
@@ -53,6 +55,8 @@ export interface ToolContext {
   barcode?: string | null;
   /** Italian products by name (2026-12-24): a branded item gets its label values from here. */
   catalogue?: Catalogue | null;
+  /** Whether the person agreed to keep health records: readings are kept only then. */
+  healthConsented?: boolean;
 }
 
 export interface ToolOutcome {
@@ -261,7 +265,30 @@ function saveProduct(raw: unknown, ctx: ToolContext): ToolOutcome {
   return ok({ barcode: p.barcode, saved: true });
 }
 
+function logGlucose(raw: unknown, ctx: ToolContext): ToolOutcome {
+  if (!ctx.healthConsented) return fail("health records are off, so readings can't be kept: say they can turn them on in the Health tab");
+  const parsed = LogGlucoseInput.safeParse(raw);
+  if (!parsed.success) return zodFailure(parsed.error);
+  const input = parsed.data;
+  const date = input.date ?? ctx.messageDate;
+  if (!isIsoDate(date)) return fail(`date must be YYYY-MM-DD, got "${date}"`);
+  if (date > ctx.today) return fail("date is in the future");
+  if (daysBetween(date, ctx.today) > MAX_BACKDATE_DAYS) return fail(`date is more than ${MAX_BACKDATE_DAYS} days ago`);
+  if (input.time !== null && !TIME_HHMM.test(input.time)) return fail(`time must be HH:MM, got "${input.time}"`);
+  const mmol = toMmol(input.value, input.unit === "mg/dL" ? "mgdl" : "mmol");
+  if (!(mmol >= READING_MIN_MMOL && mmol <= READING_MAX_MMOL)) return fail(`${input.value} ${input.unit} is not a blood sugar reading; check the number or the unit with them`);
+  const timeZone = ctx.profile.timezone;
+  const takenAt =
+    input.time !== null ? zonedTimeToInstant(date, input.time, timeZone)
+    : date === ctx.messageDate && !backfilling(ctx) ? ctx.sentAt
+    : zonedTimeToInstant(date, "12:00", timeZone);
+  const id = ctx.newId();
+  ctx.staging.readings.push({ id, date, taken_at: takenAt.toISOString(), mmol: Math.round(mmol * 100) / 100, context: input.context, message_id: ctx.messageId });
+  return ok({ reading_id: id, date, mmol: Math.round(mmol * 10) / 10 });
+}
+
 export function executeTool(name: string, input: unknown, ctx: ToolContext): ToolOutcome {
+  if (name === "log_glucose") return logGlucose(input, ctx);
   if (name === "save_product") return saveProduct(input, ctx);
   if (name === "log_items") return logItems(input, ctx);
   if (name === "update_entry") return updateEntry(input, ctx);

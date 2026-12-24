@@ -29,6 +29,13 @@ export {
 } from "../../shared/src/about.ts";
 export type * from "../../shared/src/about.ts";
 export type * from "../../shared/src/api.ts";
-export { MAX_TIP_NUTRIENTS, TIP_IDS, tipsAllowedBy } from "../../shared/src/tips.ts";
-export type { SeenTip, TipId, TipVars, TipsView } from "../../shared/src/tips.ts";
+export { MAX_TIP_MEAL, MAX_TIP_NUTRIENTS, TIP_IDS, isRepeatTip, tipsAllowedBy } from "../../shared/src/tips.ts";
+export type { AnyTipId, SeenTip, TipId, TipVars, TipsView } from "../../shared/src/tips.ts";
 export type { CompanionInteractionInput, DocumentInput, TipSeenInput, ExerciseItemInput, About, FactDraftInput, FactInput, FoodItemInput, HealthChatInput, MessageInput, ObservationInput, Place, Profile, ProfileInput } from "../../shared/src/schemas.ts";
+export {
+  CARB_HEAVY_G, GLUCOSE_SETTINGS, GLUCOSE_UNITS, MGDL_PER_MMOL, READING_CONTEXTS, READING_MAX_MMOL, READING_MIN_MMOL, WALK_WINDOW_MIN,
+  defaultGlucoseUnit, fromMmol, hasPartner, isCarbHeavy, mealGlucose, toMmol, walkTipMeal,
+} from "../../shared/src/glucose.ts";
+export type {
+  DayGlucose, GlucoseInsights, GlucoseRange, GlucoseReading, GlucoseSetting, GlucoseUnit, MealGlucose, MealPartner, ReadingContext, WalkDay,
+} from "../../shared/src/glucose.ts";

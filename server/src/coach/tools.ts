@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AiTool } from "../ai/client.ts";
-import { ACTIVITIES, DRINKS, EXERCISE_CATEGORIES, FOOD_GROUPS, MAX_MEMORY_LENGTH, MEMORY_KINDS, MICROS, MUSCLES, MUSCLE_ROLES } from "../shared.ts";
+import { ACTIVITIES, READING_CONTEXTS, DRINKS, EXERCISE_CATEGORIES, FOOD_GROUPS, MAX_MEMORY_LENGTH, MEMORY_KINDS, MICROS, MUSCLES, MUSCLE_ROLES } from "../shared.ts";
 
 // The coach's tool inputs (spec §6.1). Strict tool use needs every property
 // required and every object closed, so optional values are nullable instead of
@@ -122,6 +122,24 @@ export const SAVE_PRODUCT_TOOL: AiTool = {
     "Save a packaged product's nutrition label, read from the photo, under the barcode the person scanned, so scanning it again logs it without you. Call it once, when the context has label_barcode and a nutrition label is legible; log what they ate with log_items as usual.",
   strict: false,
   input_schema: strictJsonSchema(SaveProductInput) as AiTool["input_schema"],
+};
+
+/** A finger-prick blood sugar reading typed in the chat (2026-12-24 blood glucose ideas). */
+export const LogGlucoseInput = z.strictObject({
+  value: z.number().describe("The number as they gave it"),
+  unit: z.enum(["mmol/L", "mg/dL"]).describe("The unit they used; when they gave none, mg/dL for a value over 35, otherwise mmol/L"),
+  context: z.enum(READING_CONTEXTS).describe("fasting: on waking or before breakfast; before_meal; after_meal: up to about 3 hours after eating; bedtime; other when unclear"),
+  date: z.string().nullable().describe("YYYY-MM-DD when it was on an earlier day than the message; otherwise null"),
+  time: z.string().nullable().describe("Local time HH:MM when it was stated; otherwise null"),
+});
+export type LogGlucoseInput = z.infer<typeof LogGlucoseInput>;
+
+export const GLUCOSE_TOOL: AiTool = {
+  name: "log_glucose",
+  description:
+    "Keep a blood sugar reading the person took and tells you (\"glicemia 142 dopo pranzo\", \"7.8 two hours after lunch\"). Never for a value from a lab report, an HbA1c or a hypothetical. Call it once per reading, in the same turn as your reply.",
+  strict: false,
+  input_schema: strictJsonSchema(LogGlucoseInput) as AiTool["input_schema"],
 };
 
 export const ForgetInput = z.strictObject({

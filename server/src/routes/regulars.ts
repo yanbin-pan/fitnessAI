@@ -84,7 +84,7 @@ export function registerRegularRoutes(app: FastifyInstance, appDeps: AppDeps): v
     if (!entry) throw new Error(`entry ${input.id} disappeared`);
     const result: EntryResult = {
       entry,
-      day: buildDayView(deps.db, profile, entry.date, today, nowIso, starterFor(deps.person.owner)),
+      day: buildDayView(deps.db, profile, entry.date, today, nowIso, starterFor(deps.person.owner), deps.health),
     };
     return result;
   });

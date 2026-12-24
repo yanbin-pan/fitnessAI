@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SeenTip } from "../shared.ts";
 import { TIP_IDS } from "../shared.ts";
-import { dayView } from "../test/fixtures.ts";
+import { dayView, entry, foodItem } from "../test/fixtures.ts";
 import { dueTip } from "./tips.ts";
 
 const seen = (id: SeenTip["id"], date = "2026-10-03"): SeenTip => ({ id, date, seen_at: `${date}T08:00:00.000Z`, vars: {} });
@@ -33,5 +33,19 @@ describe("dueTip", () => {
   it("stops for good once every tip has been seen, and never on another day than today", () => {
     expect(dueTip(dayView(), TIP_IDS.map((id) => seen(id, "2026-09-01")), 20)).toBeNull();
     expect(dueTip(dayView({ date: "2026-10-02" }), [], 9)).toBeNull();
+  });
+
+  it("nudges a short walk 15 to 60 minutes after a big carb meal, once a day, only while blood sugar features are on", () => {
+    const lunch = entry({ logged_at: "2026-10-03T12:00:00.000Z", foods: [foodItem({ name: "Pasta al pomodoro", carbs_g: 90, protein_g: 12, fibre_g: 3 })] });
+    const glucose = { focus: true, unit: "mmol" as const, readings: [] };
+    const view = dayView({ entries: [lunch], glucose });
+    const after = new Date("2026-10-03T12:30:00.000Z");
+    expect(dueTip(view, [], 13, after)).toEqual({ id: "walk-after-meal", vars: { meal: "Pasta al pomodoro" } });
+    expect(dueTip(view, [], 13, new Date("2026-10-03T12:05:00.000Z"))?.id).toBe("shared-plate");
+    expect(dueTip(dayView({ entries: [lunch] }), [], 13, after)?.id).toBe("shared-plate");
+    expect(dueTip(dayView({ entries: [lunch], glucose: { ...glucose, focus: false } }), [], 13, after)?.id).toBe("shared-plate");
+    // Seen yesterday it can come back; seen today it waits for tomorrow.
+    expect(dueTip(view, [seen("walk-after-meal", "2026-10-02")], 13, after)?.id).toBe("walk-after-meal");
+    expect(dueTip(view, [seen("walk-after-meal")], 13, after)).toBeNull();
   });
 });

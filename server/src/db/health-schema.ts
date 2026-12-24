@@ -101,3 +101,19 @@ export const suggestions = sqliteTable(
   },
   (t) => [index("suggestions_document_idx").on(t.document_id), index("suggestions_message_idx").on(t.message_id)],
 );
+
+/** Finger-prick blood sugar readings typed in the chat (2026-12-24 blood glucose ideas), in mmol/L whatever was typed. */
+export const readings = sqliteTable(
+  "readings",
+  {
+    id: text().primaryKey(),
+    /** The person's local date. */
+    date: text().notNull(),
+    taken_at: text().notNull(),
+    mmol: real().notNull(),
+    context: text().notNull(),
+    message_id: text(),
+    created_at: text().notNull(),
+  },
+  (t) => [index("readings_date_idx").on(t.date)],
+);

@@ -3,6 +3,7 @@ import { useT } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import type { Entry } from "../shared.ts";
 import { FrequentStar } from "./FrequentStar.tsx";
+import { MealChip } from "./GlucoseChips.tsx";
 import { SportBadge } from "./SportBadge.tsx";
 import { SwipeEntry } from "./SwipeEntry.tsx";
 
@@ -63,6 +64,7 @@ export function EntryCard({ entry, onEdit, onUndo, swipe }: {
             ))}
           </span>
         )}
+        <MealChip entryId={entry.id} />
         {entry.source === "regular" && (
           <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
             <Icon name="repeat" size={14} />

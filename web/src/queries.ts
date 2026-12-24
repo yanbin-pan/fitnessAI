@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "./api.ts";
 import { isLive } from "./coach/live.ts";
-import type { DaySummaries, DayView, HealthChatView, HealthView, InsightPayload, InsightsHistory, InsightsOverview, InsightsView, InsightsWeather, Place, MarkerFoodView, ProfileView } from "./shared.ts";
+import type { DaySummaries, DayView, GlucoseInsights, HealthChatView, HealthView, InsightPayload, InsightsHistory, InsightsOverview, InsightsView, InsightsWeather, Place, MarkerFoodView, ProfileView } from "./shared.ts";
 
 export const dayKey = (date: string) => ["day", date] as const;
 
@@ -99,6 +99,11 @@ export function useInsightReport(week: string | null) {
 /** The overview above the reports (2026-12-08 insights overview design): worked out from the log, no model call. */
 export function useInsightsOverview() {
   return useQuery({ queryKey: ["insights", "overview"], queryFn: () => api<InsightsOverview>("/api/insights/overview") });
+}
+
+/** The blood sugar card (2026-12-24): carb partners, walks after meals, HbA1c beside added sugar, readings. */
+export function useGlucoseInsights() {
+  return useQuery({ queryKey: ["insights", "glucose"], queryFn: () => api<GlucoseInsights>("/api/insights/glucose") });
 }
 
 /** Training by weather and the week ahead, for the place set in Settings. */

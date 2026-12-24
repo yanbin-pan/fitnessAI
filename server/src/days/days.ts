@@ -1,3 +1,4 @@
+import { dayGlucose } from "../glucose/glucose.ts";
 import { eq } from "drizzle-orm";
 import { days } from "../db/schema.ts";
 import type { Sql } from "../db/types.ts";
@@ -98,7 +99,8 @@ export function summarizeWorkouts(list: Entry[]): WorkoutSummary {
 }
 
 /** Everything the Today screen shows for one date. Reads only. */
-export function buildDayView(sql: Sql, profile: Profile, date: string, today: string, nowIso: string, starter: readonly Activity[]): DayView {
+/** `health` adds the day's blood sugar (2026-12-24 blood glucose ideas); without it the view has none. */
+export function buildDayView(sql: Sql, profile: Profile, date: string, today: string, nowIso: string, starter: readonly Activity[], health?: Sql): DayView {
   const snapshot = getDay(sql, date) ?? snapshotValues(profile, date, nowIso);
   const list = listEntries(sql, date);
   const messages = listMessages(sql, date);
@@ -132,7 +134,13 @@ export function buildDayView(sql: Sql, profile: Profile, date: string, today: st
       (date === today ? alcohol : alcoholOn(today))?.units ?? 0,
     ),
     alcohol,
+    ...(health ? glucoseOf(health, profile, date) : {}),
   };
+}
+
+function glucoseOf(health: Sql, profile: Profile, date: string): Pick<DayView, "glucose"> {
+  const glucose = dayGlucose(health, profile, date);
+  return glucose ? { glucose } : {};
 }
 
 /** The quick button's items (2026-11-01 frequent items), for the minute the view is built. */

@@ -16,7 +16,7 @@ import { parseBody } from "./http.ts";
 function entryResult(deps: RequestDeps, profile: Profile, id: string, now: Date): EntryResult {
   const entry = getEntry(deps.db, id);
   if (!entry) throw new Error(`entry ${id} disappeared`);
-  return { entry, day: buildDayView(deps.db, profile, entry.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner)) };
+  return { entry, day: buildDayView(deps.db, profile, entry.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner), deps.health) };
 }
 
 export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): void {
@@ -105,7 +105,7 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
         if (!entry) throw new Error(`entry ${copy.id} disappeared`);
         return entry;
       }),
-      day: buildDayView(deps.db, profile, input.date, today, nowIso, starterFor(deps.person.owner)),
+      day: buildDayView(deps.db, profile, input.date, today, nowIso, starterFor(deps.person.owner), deps.health),
     };
     return result;
   });
@@ -149,7 +149,7 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
     });
     if (!restored) return reply.code(409).send({ error: "changed" });
     const result: DeleteResult = {
-      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), nowIso, starterFor(deps.person.owner)),
+      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), nowIso, starterFor(deps.person.owner), deps.health),
     };
     return result;
   });
@@ -180,7 +180,7 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
     deleteEntry(deps.db, existing.id);
     const now = deps.now();
     const result: DeleteResult = {
-      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner)),
+      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner), deps.health),
     };
     return result;
   });

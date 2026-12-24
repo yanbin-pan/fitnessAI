@@ -96,7 +96,7 @@ export function registerFrequentRoutes(app: FastifyInstance, appDeps: AppDeps): 
     }
     const entry = getEntry(deps.db, input.id);
     if (!entry) throw new Error(`entry ${input.id} disappeared`);
-    const result: EntryResult = { entry, day: buildDayView(deps.db, profile, entry.date, today, nowIso, starterFor(deps.person.owner)) };
+    const result: EntryResult = { entry, day: buildDayView(deps.db, profile, entry.date, today, nowIso, starterFor(deps.person.owner), deps.health) };
     return result;
   });
 }
