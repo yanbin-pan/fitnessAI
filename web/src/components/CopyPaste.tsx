@@ -40,6 +40,27 @@ export function CopyButton({ entry, variant = "corner" }: { entry: Entry; varian
   );
 }
 
+/**
+ * Brings the pasted cards into view and flashes them (2026-12-24): a paste only moved the totals, and on an earlier day
+ * its card can land anywhere in the chat, so show where it went. Waits a frame for the day's new view to render.
+ */
+function showPasted(ids: string[]): void {
+  requestAnimationFrame(() => {
+    const cards = ids
+      .map((id) => document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"]`))
+      .filter((card): card is HTMLElement => card !== null);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    cards[0]?.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    for (const card of cards) {
+      card.classList.remove("just-pasted");
+      // Restarts the animation when the same card is shown again.
+      void card.offsetWidth;
+      card.classList.add("just-pasted");
+      card.addEventListener("animationend", () => card.classList.remove("just-pasted"), { once: true });
+    }
+  });
+}
+
 /** Pastes what was copied onto `date`, as a small round icon; the server duplicates the entries, so no tokens are spent. */
 export function PasteChip({ date }: { date: string }) {
   const t = useT();
@@ -67,6 +88,7 @@ export function PasteChip({ date }: { date: string }) {
       attempt.current = null;
       storeDay(client, result.day);
       setPasted(true);
+      showPasted(result.entries.map((entry) => entry.id));
     },
     onError: (error) => {
       // A copied entry was deleted since: nothing was pasted, and the copy can't be pasted anywhere.

@@ -313,7 +313,7 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
               <TipBubble tip={item.tip} date={view.date} today={view.today} speaker={speaker} live={newest === `tip-${item.tip.id}`} />
             </li>
           ) : item.kind === "entry" ? (
-            <li key={`e-${item.entry.id}`}>
+            <li key={`e-${item.entry.id}`} data-entry-id={item.entry.id}>
               {/* A quick tap from the frequent items, or a barcode scan, gets the same Undo as a reply's entry (2026-11-02). */}
               <EntryCard
                 entry={item.entry}
