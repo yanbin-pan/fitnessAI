@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.ts";
-import { entryNames } from "../copied.ts";
 import { useT } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import { slotOf } from "../shared.ts";
 import type { Entry, FrequentItem } from "../shared.ts";
 import { toExerciseInput, toFoodInput } from "./EntryEditor.tsx";
 import { useFrequent } from "./FrequentSheet.tsx";
+
+/** What an entry holds, its items by name: a saved item's name. */
+const entryNames = (entry: Entry) => [...entry.foods.map((f) => f.name), ...entry.exercises.map((x) => x.name)].join(", ");
 
 /** The names an entry or a frequent item is made of, as one comparable key. */
 const namesKey = (items: { name: string }[]) => items.map((i) => i.name.trim().toLocaleLowerCase()).sort().join("|");

@@ -40,7 +40,7 @@ export function DayNav({ date, today, companion }: DayNavProps) {
           <span className="text-base font-semibold">{dayLabel(date, today, t)}</span>
           <span className="text-xs text-muted">{daySubtitle(date, today, t)}</span>
         </div>
-        <button type="button" aria-label={t.day.next} className={`${round} raised-sm`} disabled={date >= today} onClick={() => go(addDays(date, 1))}>
+        <button type="button" data-day-next aria-label={t.day.next} className={`${round} raised-sm`} disabled={date >= today} onClick={() => go(addDays(date, 1))}>
           <Icon name="chevron_right" size={24} />
         </button>
       </div>

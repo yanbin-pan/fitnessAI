@@ -9,7 +9,7 @@ import { EXERCISE_CATEGORIES, MAX_BACKDATE_DAYS } from "../shared.ts";
 import type {
   Activity, DeleteResult, Entry, EntryResult, ExerciseCategory, ExerciseItem, ExerciseItemInput, FoodItem, FoodItemInput,
 } from "../shared.ts";
-import { CopyButton } from "./CopyPaste.tsx";
+import { AgainButton } from "./SwipeEntry.tsx";
 import { FrequentStar } from "./FrequentStar.tsx";
 import { SportBadge, familiesFor, sportName } from "./SportBadge.tsx";
 import { useEscape, useLeaving, useScrollLock } from "./motion.ts";
@@ -261,7 +261,7 @@ function failureText(error: unknown, deleting: boolean, t: Messages): string {
   return deleting ? t.editor.deleteFailed : t.editor.saveFailed;
 }
 
-export function EntryEditor({ date, entry, featured, onClose: closed }: { date: string; entry: Entry | null; featured: readonly Activity[]; onClose: () => void }) {
+export function EntryEditor({ date, today, entry, featured, onClose: closed }: { date: string; today?: string; entry: Entry | null; featured: readonly Activity[]; onClose: () => void }) {
   const client = useQueryClient();
   const t = useT();
   const [leaving, onClose] = useLeaving(closed);
@@ -312,11 +312,11 @@ export function EntryEditor({ date, entry, featured, onClose: closed }: { date: 
         className="sheet raised max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl p-4 pb-[calc(env(safe-area-inset-bottom)_+_1rem)] sm:mx-auto sm:max-w-xl sm:rounded-3xl"
       >
         <h2 className="text-lg font-semibold">{entry ? t.editor.edit : t.editor.add}</h2>
-        {/* Saving to Frequent and copying moved here from every card's corner (2026-11-03 design review). */}
+        {/* Saving to Frequent, and Again today: the button twin of a swipe right on the card (2026-12-24). */}
         {entry && (
           <div className="mt-2 flex flex-wrap gap-2">
             <FrequentStar entry={entry} variant="action" />
-            <CopyButton entry={entry} variant="action" />
+            {today && <AgainButton entry={entry} viewDate={date} today={today} onDone={onClose} />}
           </div>
         )}
         <ItemsEditor foods={foods} exercises={exercises} featured={featured} onFoods={setFoods} onExercises={setExercises} />
