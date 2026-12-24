@@ -2,12 +2,20 @@ import { timeOf } from "../format.ts";
 import { useT } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import type { Entry } from "../shared.ts";
-import { CopyButton } from "./CopyPaste.tsx";
 import { FrequentStar } from "./FrequentStar.tsx";
 import { SportBadge } from "./SportBadge.tsx";
+import { SwipeEntry } from "./SwipeEntry.tsx";
 
-/** One logged entry: what, when, its calories and macros, where it came from, and every assumption made. */
-export function EntryCard({ entry, onEdit, onUndo }: { entry: Entry; onEdit?: (entry: Entry) => void; onUndo?: () => void }) {
+/**
+ * One logged entry: what, when, its calories and macros, where it came from, and every assumption made. With `swipe` (the
+ * day on screen and today), an editable card slides: right to log it again today, left for Copy to… and Delete.
+ */
+export function EntryCard({ entry, onEdit, onUndo, swipe }: {
+  entry: Entry;
+  onEdit?: (entry: Entry) => void;
+  onUndo?: () => void;
+  swipe?: { viewDate: string; today: string };
+}) {
   const t = useT();
   const eaten = entry.foods.reduce((sum, f) => sum + f.kcal, 0);
   const burned = entry.exercises.reduce((sum, x) => sum + x.kcal, 0);
@@ -81,9 +89,9 @@ export function EntryCard({ entry, onEdit, onUndo }: { entry: Entry; onEdit?: (e
       </span>
     </span>
   );
-  // The star, copy and undo buttons sit beside the card's own button, not inside it: a button can't hold another.
-  return (
-    <div className="relative">
+  // The star and undo buttons sit beside the card's own button, not inside it: a button can't hold another.
+  const card = (
+    <div className="relative bg-base rounded-2xl">
       {onEdit ? (
         <button type="button" className="tap raised block w-full rounded-2xl p-3 text-left" onClick={() => onEdit(entry)}>
           {body}
@@ -102,7 +110,12 @@ export function EntryCard({ entry, onEdit, onUndo }: { entry: Entry; onEdit?: (e
         </button>
       )}
       <FrequentStar entry={entry} />
-      <CopyButton entry={entry} />
     </div>
+  );
+  if (!swipe || !onEdit) return card;
+  return (
+    <SwipeEntry entry={entry} viewDate={swipe.viewDate} today={swipe.today}>
+      {card}
+    </SwipeEntry>
   );
 }

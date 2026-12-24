@@ -7,7 +7,6 @@ import { markPending } from "../coach/pending.ts";
 import { streamCoach } from "../coach/stream.ts";
 import { ActivitiesCard } from "../components/ActivitiesCard.tsx";
 import { Composer } from "../components/Composer.tsx";
-import { PasteChip } from "../components/CopyPaste.tsx";
 import { DayNav } from "../components/DayNav.tsx";
 import { EntryEditor } from "../components/EntryEditor.tsx";
 import { NutrientCard } from "../components/NutrientCard.tsx";
@@ -16,6 +15,7 @@ import { AboutPrompt } from "../onboarding/AboutPrompt.tsx";
 import { CompanionPrompt } from "../components/CompanionPrompt.tsx";
 import { NamePrompt } from "../components/NamePrompt.tsx";
 import { FeedDivider } from "../components/FeedDivider.tsx";
+import { RepeatToast } from "../components/RepeatToast.tsx";
 import { Summary } from "../components/Summary.tsx";
 import { SummaryStrip } from "../components/SummaryStrip.tsx";
 import { quietButton } from "../components/ui.tsx";
@@ -238,17 +238,18 @@ export function TodayPage() {
           <button type="button" onClick={() => setEditing({ date: view.date, entry: null })} className={`${quietButton} text-sm text-accent-ink`}>
             {t.day.addManually}
           </button>
-          {/* Only once something is copied, from any day's entry cards. */}
-          <PasteChip date={view.date} />
         </div>
       )}
       {/* Each day open to chat gets its own composer, so a draft never moves to another day. An older server sends no quick items. */}
       {chatOpen(view.date, view.today) && (
         <Composer key={view.date} date={view.date} quick={view.quick ?? []} quickOn={view.date === view.today} featured={view.featured ?? []} />
       )}
+      {/* "Added · Undo" after a meal is swiped to repeat, from any card on this day. */}
+      <RepeatToast today={view.today} />
       {editing?.date === view.date && (
         <EntryEditor
           date={view.date}
+          today={view.today}
           entry={editing.entry}
           // An older server does not send featured yet.
           featured={view.featured ?? []}
