@@ -7,10 +7,11 @@ import type { FactKind, FoodLevel, HealthCondition } from "./health.ts";
 import {
   ALCOHOL_HABITS, COACH_TONES, COFFEE_HABITS, COOKING, EXPERIENCES, FOCUSES, HEARD_FROM, MAX_SESSIONS_WEEK, MEAL_PATTERNS, SKIN_GOALS, SKIN_TRIGGERS, SKIN_TYPES, SPORTS,
 } from "./about.ts";
+import { GLUCOSE_SETTINGS, GLUCOSE_UNITS, READING_MAX_MMOL, READING_MIN_MMOL } from "./glucose.ts";
 import {
   ACTIVITIES, ACTIVITY_LEVEL_KEYS, BODY_GOALS, COMPANIONS, COMPANION_INTERACTIONS, DEFAULT_COMPANION, DRINKS, EXERCISE_CATEGORIES, FREQUENT_SLOTS, FOOD_GROUPS, LANGUAGES, MAX_COPIES, MAX_NAME_LENGTH, MAX_PHOTOS_PER_MESSAGE, MICROS, MUSCLES, MUSCLE_ROLES, PROFILE_RANGES, SEXES,
 } from "./vocab.ts";
-import { MAX_TIP_NUTRIENTS, TIP_IDS } from "./tips.ts";
+import { ALL_TIP_IDS, MAX_TIP_MEAL, MAX_TIP_NUTRIENTS } from "./tips.ts";
 import { BARCODE } from "./products.ts";
 
 // Request bodies the API accepts. Each schema's parsed output (defaults filled in)
@@ -139,6 +140,13 @@ export const AboutInput = z.object({
   skin_triggers: picks(SKIN_TRIGGERS),
   skin_type: pick(SKIN_TYPES),
   heard_from: pick(HEARD_FROM),
+  /** Blood sugar features (2026-12-24): auto shows them when a condition, a blood result or a reading points to it. */
+  glucose: z.enum(GLUCOSE_SETTINGS).default("auto"),
+  /** How readings show; null until picked, then the language's usual unit stands in. */
+  glucose_unit: pick(GLUCOSE_UNITS),
+  /** A target range the person or their care team set, in mmol/L; both or neither. */
+  glucose_low: z.number().min(READING_MIN_MMOL).max(READING_MAX_MMOL).nullable().default(null),
+  glucose_high: z.number().min(READING_MIN_MMOL).max(READING_MAX_MMOL).nullable().default(null),
 });
 export type AboutInput = z.input<typeof AboutInput>;
 export type About = z.output<typeof AboutInput>;
@@ -250,12 +258,13 @@ export type CompanionInteractionInput = z.infer<typeof CompanionInteractionInput
 
 /** A tip the phone has just put in the chat (2026-10-23 pet tips design), with the day's numbers it was shown with. */
 export const TipSeenInput = z.object({
-  id: z.enum(TIP_IDS),
+  id: z.enum(ALL_TIP_IDS),
   vars: z
     .object({
       kcal: z.number().int().min(0).max(20000).optional(),
       protein_g: z.number().int().min(0).max(2000).optional(),
       nutrients: z.array(z.enum(MICROS)).max(MAX_TIP_NUTRIENTS).optional(),
+      meal: z.string().trim().max(MAX_TIP_MEAL).optional(),
     })
     .strict()
     .default({}),

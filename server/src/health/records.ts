@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { chat, consent, documents, facts, observations, suggestions } from "../db/health-schema.ts";
+import { chat, consent, documents, facts, observations, readings, suggestions } from "../db/health-schema.ts";
 import type { Sql } from "../db/types.ts";
 import { CODE_LABELS, FactDraftInput, labFlag } from "../shared.ts";
 import type {
@@ -24,6 +24,7 @@ export function deleteHealthData(health: Sql): void {
   health.transaction((tx) => {
     tx.delete(suggestions).run();
     tx.delete(chat).run();
+    tx.delete(readings).run();
     tx.delete(facts).run();
     tx.delete(observations).run();
     tx.delete(documents).run();

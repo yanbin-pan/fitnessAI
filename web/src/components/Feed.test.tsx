@@ -240,3 +240,29 @@ describe("Feed", () => {
     expect(screen.queryByRole("button", { name: new RegExp(en.tips.tryIt) })).toBeNull();
   });
 });
+
+describe("blood sugar on the feed", () => {
+  const pasta = foodItem({ name: "Pasta", carbs_g: 90, protein_g: 10, fibre_g: 2 });
+  const salad = foodItem({ id: "f2", name: "Salad", carbs_g: 5, protein_g: 2, fibre_g: 3, groups: [{ group: "vegetables", portions: 1 }] });
+  const walk = exerciseItem({ name: "Walk", activity: "walking", duration_min: 15 });
+  const glucose = { focus: true, unit: "mgdl" as const, readings: [
+    { id: "r1", date: "2026-10-03", taken_at: "2026-10-03T13:30:00.000Z", mmol: 7.88, context: "after_meal" as const, message_id: "m1" },
+  ] };
+
+  it("marks carb-heavy meals with or without a partner, walks after them, and readings under the coach's reply", () => {
+    const alone = entry({ id: "e1", logged_at: "2026-10-03T08:00:00.000Z", foods: [pasta] });
+    const paired = entry({ id: "e2", logged_at: "2026-10-03T12:00:00.000Z", foods: [pasta, salad] });
+    const walked = entry({ id: "e3", logged_at: "2026-10-03T12:40:00.000Z", foods: [], exercises: [walk] });
+    const reply = message({ id: "m2", role: "assistant", status: null, created_at: "2026-10-03T13:31:00.000Z", reply_to: "m1", text: "Noted." });
+    render(<Feed view={dayView({ entries: [alone, paired, walked], messages: [message({ id: "m1", text: "glicemia 142", created_at: "2026-10-03T13:30:00.000Z" }), reply], glucose })} logOnly={false} onRetry={vi.fn()} />);
+    expect(screen.getByText(en.glucose.chipAlone)).toBeInTheDocument();
+    expect(screen.getByText(en.glucose.chipPartner)).toBeInTheDocument();
+    expect(screen.getAllByText(en.glucose.chipWalked)).toHaveLength(1);
+    expect(screen.getByText("142 mg/dL")).toBeInTheDocument();
+  });
+
+  it("shows no chips while blood sugar features are off", () => {
+    render(<Feed view={dayView({ entries: [entry({ foods: [pasta] })] })} logOnly={false} onRetry={vi.fn()} />);
+    expect(screen.queryByText(en.glucose.chipAlone)).not.toBeInTheDocument();
+  });
+});

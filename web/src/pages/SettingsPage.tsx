@@ -19,9 +19,9 @@ import {
 import { BodyFields, GoalFields, bodyFormFrom, bodyPatch, parseNumber, validateBody } from "../onboarding/body.tsx";
 import type { BodyErrors, BodyForm } from "../onboarding/body.tsx";
 import { effectiveTargets } from "../onboarding/plan.ts";
-import { useHealth, usePlaceSearch, useProfile } from "../queries.ts";
-import { COMPANION_NAMES, FOCUSES, LANGUAGES, MAX_MEMORY_LENGTH, MAX_NAME_LENGTH, MEMORY_KINDS, PROFILE_RANGES, isTimeZone } from "../shared.ts";
-import type { About, Place, MacroTargets, Memory, MemoryKind, MemoriesView, ProfileInput, ProfileView } from "../shared.ts";
+import { useGlucoseInsights, useHealth, usePlaceSearch, useProfile } from "../queries.ts";
+import { COMPANION_NAMES, FOCUSES, GLUCOSE_SETTINGS, GLUCOSE_UNITS, LANGUAGES, READING_MAX_MMOL, READING_MIN_MMOL, defaultGlucoseUnit, fromMmol, toMmol, MAX_MEMORY_LENGTH, MAX_NAME_LENGTH, MEMORY_KINDS, PROFILE_RANGES, isTimeZone } from "../shared.ts";
+import type { About, GlucoseUnit, Place, MacroTargets, Memory, MemoryKind, MemoriesView, ProfileInput, ProfileView } from "../shared.ts";
 import { THEMES, useTheme } from "../theme.ts";
 import { timeZoneGroups } from "../timezones.ts";
 
@@ -53,6 +53,7 @@ export function SettingsPage() {
       <Route path="skin" element={<SkinPage view={view} />} />
       <Route path="coach" element={<CoachPage view={view} />} />
       <Route path="memories" element={<MemoriesPage view={view} />} />
+      <Route path="glucose" element={<GlucosePage view={view} />} />
       <Route path="region" element={<RegionPage />} />
       <Route path="data" element={<DataPage />} />
       <Route path="*" element={<Navigate to="/settings" replace />} />
@@ -106,6 +107,9 @@ function Home({ view }: { view: ProfileView }) {
   const healthCount = facts.filter((fact) => fact.kind !== "diet" && fact.kind !== "food").length;
   const training = about.sessions_week !== null ? t.prefs.sessions(about.sessions_week) : about.sports.map((s) => t.onboarding.training.sportNames[s]).join(", ");
   const showSkin = about.focus.includes("skin") || about.skin_goals.length > 0;
+  // Blood sugar (2026-12-24): only when it is on, set by hand, or blood results are something they work on.
+  const glucose = useGlucoseInsights().data;
+  const showGlucose = Boolean(glucose?.focus) || about.glucose !== "auto" || about.focus.includes("bloods");
   return (
     <main className={`${main} flex flex-col gap-5`}>
       <h1 className="text-2xl font-bold tracking-tight">{t.settings.title}</h1>
@@ -127,6 +131,7 @@ function Home({ view }: { view: ProfileView }) {
         <Row to="/health" icon="ecg_heart" tint="rose" label={t.prefs.rows.health} value={healthCount > 0 ? t.prefs.items(healthCount) : undefined} />
         <Row to="food" icon="restaurant" tint="amber" label={t.prefs.rows.food} value={health?.consented_at ? (diets.join(", ") || t.onboarding.food.everything) : undefined} />
         <Row to="training" icon="fitness_center" tint="blue" label={t.prefs.rows.training} value={training} />
+        {showGlucose && <Row to="glucose" icon="bloodtype" tint="rose" label={t.glucose.title} value={about.glucose === "off" ? t.glucose.setting.off : unitLabel(profile.about.glucose_unit ?? defaultGlucoseUnit(profile.language), t)} />}
         {showSkin && <Row to="skin" icon="lightbulb" tint="violet" label={t.prefs.rows.skin} value={about.skin_goals.map((g) => t.onboarding.skin.goalNames[g]).join(", ")} />}
       </Group>
       <Group label={t.prefs.groups.app}>
@@ -342,6 +347,85 @@ function FoodPage({ view }: { view: ProfileView }) {
         )}
       </WithHealth>
       <HabitAnswers value={about} onChange={(habits) => save.mutate({ about: { ...about, ...habits } })} />
+    </Page>
+  );
+}
+
+function unitLabel(unit: GlucoseUnit, t: Messages): string {
+  return t.glucose.units[unit];
+}
+
+/** A range end, typed in the person's unit and kept in mmol/L; blank clears it. */
+function RangeField({ id, label, mmol, unit, onSave }: { id: string; label: string; mmol: number | null; unit: GlucoseUnit; onSave: (mmol: number | null) => void }) {
+  const t = useT();
+  const shown = mmol === null ? "" : fromMmol(mmol, unit).toLocaleString(t.locale);
+  const [text, setText] = useState(shown);
+  const [error, setError] = useState(false);
+  useEffect(() => setText(shown), [shown]);
+  function commit() {
+    if (text.trim() === "") {
+      setError(false);
+      if (mmol !== null) onSave(null);
+      return;
+    }
+    const value = toMmol(parseNumber(text), unit);
+    const bad = Number.isNaN(value) || value < READING_MIN_MMOL || value > READING_MAX_MMOL;
+    setError(bad);
+    if (!bad && Math.abs(value - (mmol ?? -1)) > 0.01) onSave(Math.round(value * 100) / 100);
+  }
+  return (
+    <label htmlFor={id} className="flex flex-1 flex-col gap-1 text-sm text-muted">
+      {label}
+      <input id={id} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} inputMode="decimal" aria-invalid={error || undefined}
+        className={`${fieldClass} mt-0 py-1.5 text-right font-semibold text-ink`} />
+    </label>
+  );
+}
+
+/** Settings › Blood sugar (2026-12-24): whether its features show, the unit, and a target range from the care team. */
+function GlucosePage({ view }: { view: ProfileView }) {
+  const t = useT();
+  const g = t.glucose;
+  const save = useProfileSave();
+  const { profile } = view;
+  const about = profile.about;
+  const unit = about.glucose_unit ?? defaultGlucoseUnit(profile.language);
+  const put = (patch: Partial<About>) => save.mutate({ about: { ...about, ...patch } });
+  return (
+    <Page title={g.title} save={save}>
+      <Card>
+        <span id="glucose-setting" className="text-[15px]">{g.settingLabel}</span>
+        <div role="radiogroup" aria-labelledby="glucose-setting" className="pressed mt-2.5 flex gap-1 rounded-xl p-1">
+          {GLUCOSE_SETTINGS.map((value) => (
+            <button key={value} type="button" role="radio" aria-checked={about.glucose === value} onClick={() => put({ glucose: value })}
+              className={`min-h-9 flex-1 rounded-lg text-sm ${about.glucose === value ? "well-tint tint-green font-semibold" : "text-muted"}`}>
+              {g.setting[value]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2.5 text-xs leading-snug text-muted">{g.settingHint}</p>
+      </Card>
+      <Card label={g.unitLabel}>
+        <div role="radiogroup" aria-label={g.unitLabel} className="pressed flex gap-1 rounded-xl p-1">
+          {GLUCOSE_UNITS.map((value) => (
+            <button key={value} type="button" role="radio" aria-checked={unit === value} onClick={() => put({ glucose_unit: value })}
+              className={`min-h-9 flex-1 rounded-lg text-sm ${unit === value ? "well-tint tint-green font-semibold" : "text-muted"}`}>
+              {unitLabel(value, t)}
+            </button>
+          ))}
+        </div>
+      </Card>
+      <Card label={g.rangeLabel}>
+        <p className="text-sm leading-snug text-muted">{g.rangeHint}</p>
+        <div className="mt-3 flex items-end gap-3">
+          <RangeField id="glucose-low" label={g.low} mmol={about.glucose_low} unit={unit} onSave={(glucose_low) => put({ glucose_low })} />
+          <RangeField id="glucose-high" label={g.high} mmol={about.glucose_high} unit={unit} onSave={(glucose_high) => put({ glucose_high })} />
+          <span className="pb-2 text-sm text-muted">{unitLabel(unit, t)}</span>
+        </div>
+        {(about.glucose_low !== null || about.glucose_high !== null) && (
+          <button type="button" onClick={() => put({ glucose_low: null, glucose_high: null })} className={`${quietButton} mt-2 text-sm text-accent-ink`}>{g.clearRange}</button>
+        )}
+      </Card>
     </Page>
   );
 }

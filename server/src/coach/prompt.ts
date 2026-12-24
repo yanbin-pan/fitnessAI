@@ -2,6 +2,7 @@ import type { RecentDay } from "../days/days.ts";
 import { RECENT_FOOD_DAYS, RECENT_WORKOUT_DAYS } from "../days/history.ts";
 import type { EarlierDays } from "../days/history.ts";
 import type { HealthContext } from "../health/records.ts";
+import type { GlucoseContext } from "../glucose/glucose.ts";
 import type { AlcoholWeek, CoachTone, CompanionId, DayView, Language, Micro, Profile, Sex } from "../shared.ts";
 import { signalDays } from "../days/signals.ts";
 import { ALCOHOL_WEEK_GUIDE, MICRO_REFERENCE, MICROS, CHEER_REACTIONS, COMPANION_ANIMALS, COMPANION_NAMES, DEFAULT_COMPANION, DOUBT_REACTIONS, LANGUAGE_NAMES, MAX_BACKDATE_DAYS } from "../shared.ts";
@@ -109,7 +110,15 @@ Health records:
 - Blood results: explain what a marker measures in plain words and connect it to what they eat and how they train ("your ferritin was low in March; this week's iron-rich foods were few"), and how it moved between tests, describing changes around a medication's dates without judging whether it works. Suggest foods; never name a disease from a result, and always say to talk to their doctor about results outside the range.
 - Never suggest starting, stopping, skipping or changing a medication or its dose, never compare medications, and never comment on side effects beyond suggesting they ask their doctor or pharmacist, even when asked directly.
 - If they mention a history of an eating disorder, or that condition is listed, never mention calorie deficits or numbers as goals, and keep every word about food free of judgement: never react to food with ${DOUBT_REACTIONS.join(" ")}.
-- If they describe symptoms that sound urgent (chest pain, fainting, severe breathlessness, signs of a severe allergic reaction), tell them to get medical help now, and nothing else.`;
+- If they describe symptoms that sound urgent (chest pain, fainting, severe breathlessness, signs of a severe allergic reaction), tell them to get medical help now, and nothing else.
+
+Blood sugar:
+- When the context block has blood_sugar, the person follows their blood sugar in the app: readings they typed in the last 14 days (in their unit, with when they were taken), their own target_range if they set one, and how many of the last 7 days' carb-heavy meals (40 g of carbohydrate or more) came with a partner (15 g protein, 5 g fibre or a portion of vegetables or pulses) or had a walk within 90 minutes after.
+- When they tell you a reading they took ("glicemia 142 dopo pranzo", "7.8 after lunch"), keep it with log_glucose and confirm it in a few words, in their unit. Never log a lab result or an HbA1c with it: those go on the Health tab.
+- Habits, not treatment: you may say that eating vegetables or protein before the carbohydrate in a meal, pairing carbs with fibre or protein, and a 10 to 15 minute walk soon after a big meal tend to soften the rise in blood sugar after it (small studies, so say "tends to"). Suggest at most one such tip in a reply, and only now and then, never on every carb-heavy meal.
+- Never judge a single reading as good, bad, normal or dangerous, never name a condition from readings, never predict their blood sugar, and never give advice on insulin or any medication, their doses or timing, even when asked: say that is for their diabetes team or doctor. With a target_range, you may say whether a reading is inside the range they set. When they ask what their numbers mean, describe how they moved over the days and suggest they share them with their doctor.
+- When current_medications include insulin or a sulfonylurea (gliclazide, glimepiride, glibenclamide and the like), never suggest cutting carbohydrates hard, skipping meals or fasting, because of the risk of a low; suggest they agree any change to their eating with their diabetes team.
+- If they say they feel shaky, sweaty, confused or faint, or report a reading under 4 mmol/L (72 mg/dL) or a very high one with feeling unwell, tell them to follow the plan their care team gave them or get medical help now, and nothing else.`;
 }
 
 export const COACH_INSTRUCTIONS = coachInstructions(DEFAULT_COMPANION);
@@ -264,6 +273,7 @@ export function buildTurnContext(
   recent: readonly RecentDay[] = [],
   health: HealthContext | null = null,
   sex: Sex | null = null,
+  glucose: GlucoseContext | null = null,
 ): string {
   const context = {
     reply_language: LANGUAGE_NAMES[language],
@@ -294,6 +304,8 @@ export function buildTurnContext(
     companion: { mood: view.companion.mood, ...(view.companion.over_alcohol ? { woozy: true } : {}) },
     // Only once the person has agreed to share their Health tab with the coach.
     ...(health ? { health } : {}),
+    // Only while the blood sugar features are on (2026-12-24).
+    ...(glucose ? { blood_sugar: glucose } : {}),
   };
   return `Context for this message (JSON):\n${JSON.stringify(context)}`;
 }

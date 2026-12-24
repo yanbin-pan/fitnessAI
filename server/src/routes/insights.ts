@@ -3,6 +3,8 @@ import { forRequest } from "../deps.ts";
 import type { AppDeps } from "../deps.ts";
 import { ensureWeeklyInsight, insightPayload, insightsHistory, insightsView } from "../insights/insights.ts";
 import { insightsOverview } from "../insights/overview.ts";
+import { deleteReading, glucoseInsights } from "../glucose/glucose.ts";
+import type { GlucoseInsights } from "../shared.ts";
 import { insightsWeather } from "../insights/weather.ts";
 import { getProfile } from "../profile/profile.ts";
 import { todayIn } from "../time.ts";
@@ -43,6 +45,21 @@ export function registerInsightRoutes(app: FastifyInstance, appDeps: AppDeps): v
   });
 
   // Training by weather and the week ahead (2026-12-08 insights weather design), for the place set in Settings.
+  // The blood sugar card (2026-12-24 blood glucose ideas): carb partners, walks after meals, HbA1c beside added sugar and
+  // the readings typed in the chat. From the log and the Health tab, no model call.
+  app.get("/api/insights/glucose", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    const profile = getProfile(deps.db);
+    if (!profile) return reply.code(409).send({ error: "no_profile" });
+    return glucoseInsights(deps.db, deps.health, profile, deps.now()) satisfies GlucoseInsights;
+  });
+
+  // A reading typed in the chat, taken back (its chip's ×).
+  app.delete<{ Params: { id: string } }>("/api/readings/:id", async (req, reply) => {
+    const deps = forRequest(appDeps, req);
+    return deleteReading(deps.health, req.params.id) ? { ok: true } : reply.code(404).send({ error: "not_found" });
+  });
+
   app.get("/api/insights/weather", async (req, reply) => {
     const deps = forRequest(appDeps, req);
     const profile = getProfile(deps.db);

@@ -1,4 +1,5 @@
 import type { Focus } from "./about.ts";
+import type { DayGlucose } from "./glucose.ts";
 import type { AlcoholWeek } from "./alcohol.ts";
 import type { Activity, BodyGoal, Drink, ExerciseCategory, EntrySource, FoodGroup, FrequentSlot, Muscle, MuscleRole } from "./vocab.ts";
 import type { CompanionStatus } from "./companions.ts";
@@ -138,6 +139,8 @@ export interface DayView {
   companion: CompanionStatus;
   /** The alcohol of the 7 days ending on this day; null when none was logged in them (2026-10-08 alcohol design §3). */
   alcohol: AlcoholWeek | null;
+  /** Blood sugar (2026-12-24): whether its features show, and the day's readings; absent when off with no readings. */
+  glucose?: DayGlucose;
 }
 
 export type RegularKind = "meal" | "activity";

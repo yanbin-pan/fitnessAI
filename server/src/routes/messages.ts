@@ -51,7 +51,7 @@ function messageResult(deps: RequestDeps, id: string): MessageResult {
   return {
     user: toChatMessage(user),
     reply: reply ? toChatMessage(reply) : null,
-    day: buildDayView(deps.db, profile, user.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner)),
+    day: buildDayView(deps.db, profile, user.date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner), deps.health),
   };
 }
 
@@ -68,7 +68,7 @@ function dayOf(deps: RequestDeps, date: string): DayView {
   const profile = getProfile(deps.db);
   if (!profile) throw new Error("the profile disappeared");
   const now = deps.now();
-  return buildDayView(deps.db, profile, date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner));
+  return buildDayView(deps.db, profile, date, todayIn(profile.timezone, now), now.toISOString(), starterFor(deps.person.owner), deps.health);
 }
 
 /**
@@ -161,7 +161,7 @@ export function registerMessageRoutes(app: FastifyInstance, appDeps: AppDeps): v
     const nowIso = now.toISOString();
     undoReply(deps.db, existing, nowIso);
     const result: DeleteResult = {
-      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), nowIso, starterFor(deps.person.owner)),
+      day: buildDayView(deps.db, profile, existing.date, todayIn(profile.timezone, now), nowIso, starterFor(deps.person.owner), deps.health),
     };
     return result;
   });

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { clearPetSignal, raisePetSignal } from "../companions/signal.ts";
 import { kcal10 } from "../format.ts";
-import { MAX_TIP_NUTRIENTS, MICROS, TIP_IDS, tipsAllowedBy } from "../shared.ts";
+import { MAX_TIP_MEAL, MAX_TIP_NUTRIENTS, MICROS, TIP_IDS, tipsAllowedBy, walkTipMeal } from "../shared.ts";
 import type { DayView, Micro, SeenTip, TipId, TipSeenInput, TipVars, TipsView } from "../shared.ts";
 
 // Tips from the companion (2026-10-23 pet tips design). The phone decides when one is due and which: at most one before
@@ -40,10 +40,26 @@ function moment(id: TipId, view: DayView, hour: number): TipVars | null {
   return {};
 }
 
+/**
+ * The walk after a meal (2026-12-24 blood glucose ideas): while the blood sugar features are on, 15 to 60 minutes after a
+ * carb-heavy meal with nothing active logged since, once a day at most.
+ */
+function walkMoment(view: DayView, seen: SeenTip[], now: Date): TipVars | null {
+  if (!view.glucose?.focus) return null;
+  if (seen.some((tip) => tip.id === "walk-after-meal" && tip.date === view.today)) return null;
+  const meal = walkTipMeal(view.entries, now);
+  if (!meal) return null;
+  const name = meal.foods.map((f) => f.name).join(" + ");
+  return { meal: name.length > MAX_TIP_MEAL ? `${name.slice(0, MAX_TIP_MEAL - 1)}…` : name };
+}
+
 /** The tip due on `view` (today) at `hour`, with its numbers; null when none is. */
-export function dueTip(view: DayView, seen: SeenTip[], hour: number): TipSeenInput | null {
+export function dueTip(view: DayView, seen: SeenTip[], hour: number, now: Date = new Date()): TipSeenInput | null {
   if (view.date !== view.today) return null;
   if (seen.filter((tip) => tip.date === view.today).length >= tipsAllowedBy(hour)) return null;
+  // A nudge for this moment comes before the tips that can wait.
+  const walk = walkMoment(view, seen, now);
+  if (walk) return { id: "walk-after-meal", vars: walk };
   const shown = new Set(seen.map((tip) => tip.id));
   for (const id of TIP_IDS) {
     if (shown.has(id)) continue;
@@ -53,14 +69,14 @@ export function dueTip(view: DayView, seen: SeenTip[], hour: number): TipSeenInp
   return null;
 }
 
-/** The hour now, kept current: a second tip becomes due in the afternoon without a reload. */
-function useHour(): number {
-  const [hour, setHour] = useState(() => new Date().getHours());
+/** The minute now, kept current: a second tip becomes due in the afternoon, and a walk tip after a meal, without a reload. */
+function useMinute(): Date {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = window.setInterval(() => setHour(new Date().getHours()), 60_000);
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  return hour;
+  return now;
 }
 
 const SIGNAL_KEY = "tip";
@@ -71,7 +87,8 @@ const SIGNAL_KEY = "tip";
  */
 export function useTipSignal(view: DayView | undefined, enabled: boolean, label: string): void {
   const client = useQueryClient();
-  const hour = useHour();
+  const now = useMinute();
+  const hour = now.getHours();
   const tips = useTips(enabled);
   const show = useMutation({
     mutationFn: (tip: TipSeenInput) => api<TipsView>("/api/tips", { method: "POST", json: tip }),
@@ -80,7 +97,7 @@ export function useTipSignal(view: DayView | undefined, enabled: boolean, label:
     onError: () => void client.invalidateQueries({ queryKey: TIPS_KEY }),
   });
   const seen = tips.data?.tips;
-  const due = enabled && view && Array.isArray(seen) && !show.isPending ? dueTip(view, seen, hour) : null;
+  const due = enabled && view && Array.isArray(seen) && !show.isPending ? dueTip(view, seen, hour, now) : null;
   const dueKey = due ? JSON.stringify(due) : null;
   const { mutate } = show;
   useEffect(() => {

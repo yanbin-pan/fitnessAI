@@ -11,6 +11,21 @@ export const TIP_IDS = [
 ] as const;
 export type TipId = (typeof TIP_IDS)[number];
 
+/**
+ * Nudges that can come again on another day (2026-12-24 blood glucose ideas): at most once a day each, and only when
+ * their moment comes. They count towards the day's limit like any tip.
+ */
+export const REPEAT_TIP_IDS = ["walk-after-meal"] as const;
+export type RepeatTipId = (typeof REPEAT_TIP_IDS)[number];
+export type AnyTipId = TipId | RepeatTipId;
+export const ALL_TIP_IDS = [...TIP_IDS, ...REPEAT_TIP_IDS] as const;
+
+export function isRepeatTip(id: string): id is RepeatTipId {
+  return (REPEAT_TIP_IDS as readonly string[]).includes(id);
+}
+/** The longest meal name a walk tip keeps. */
+export const MAX_TIP_MEAL = 80;
+
 /** At most this many tips a day. */
 export const MAX_TIPS_PER_DAY = 2;
 /** Before this local hour only the first of the day's tips; from it, the second. */
@@ -23,11 +38,13 @@ export interface TipVars {
   kcal?: number;
   protein_g?: number;
   nutrients?: Micro[];
+  /** The walk tip's meal, by its name. */
+  meal?: string;
 }
 
 /** A tip that has been shown: the local day, the moment, and its numbers. */
 export interface SeenTip {
-  id: TipId;
+  id: AnyTipId;
   date: string;
   seen_at: string;
   vars: TipVars;

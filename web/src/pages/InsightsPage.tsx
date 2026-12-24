@@ -8,7 +8,8 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import type { IconName } from "../icons/paths.ts";
-import { useInsightReport, useInsights, useInsightsHistory, useInsightsOverview } from "../queries.ts";
+import { useGlucoseInsights, useInsightReport, useInsights, useInsightsHistory, useInsightsOverview } from "../queries.ts";
+import { BloodSugar } from "./InsightsGlucose.tsx";
 import type { FindingSeverity, InsightFinding, InsightGoal, InsightGoalKind, InsightPayload, InsightReport, InsightStats, NutrientStat, RecoveryStatus, WeekPoint } from "../shared.ts";
 import { Discoveries, PastReports, ReportHero, ShapeCard, YearGrid } from "./InsightsOverview.tsx";
 
@@ -494,6 +495,7 @@ export function InsightsPage() {
   const t = useT();
   const insights = useInsights();
   const overview = useInsightsOverview();
+  const glucose = useGlucoseInsights();
   // null: the overview; a week: that week's report.
   const [reading, setReading] = useState<string | null>(null);
   const [seen, setSeen] = useState<string | null>(seenReport);
@@ -578,6 +580,7 @@ export function InsightsPage() {
           {overview.data && overview.data.days.length > 0 && <YearGrid overview={overview.data} today={overview.data.days.at(-1)!.date} />}
           {overview.data?.shape && <ShapeCard shape={overview.data.shape} />}
           {overview.data && <Discoveries overview={overview.data} />}
+          {glucose.data?.focus && <BloodSugar data={glucose.data} />}
           {overview.isError && <p className="mt-4 px-1 text-sm text-muted">{t.insights.overview.loadFailed}</p>}
           <PastReports reports={reports.slice(1)} days={days} onOpen={open} />
           {hasReports && view.next_update && <p className="mt-4 px-2 text-center text-xs text-muted">{t.insights.nextReport(dayAndMonth(view.next_update, t))}</p>}

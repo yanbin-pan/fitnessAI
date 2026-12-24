@@ -309,8 +309,8 @@ describe("snapshots", () => {
   });
 
   it("have a decision for every table of health.db too: the chat is a conversation, the records are kept", () => {
-    // Suggestions are kept, but a snapshot drops the chat's with the chat (stripHealthConversations).
-    const KEPT = ["consent", "documents", "observations", "facts", "suggestions"];
+    // Suggestions are kept, but a snapshot drops the chat's with the chat (stripHealthConversations). Readings (2026-12-24) are records.
+    const KEPT = ["consent", "documents", "observations", "facts", "suggestions", "readings"];
     const db = openTestHealthDb();
     const tables = (db.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all() as string[]).filter(
       (name) => !name.startsWith("sqlite_") && name !== "__drizzle_migrations",

@@ -20,7 +20,7 @@ export function registerDayRoutes(app: FastifyInstance, appDeps: AppDeps): void 
     if (!isIsoDate(date)) return reply.code(400).send({ error: "invalid_date" });
     // Opening today creates its row, so a new day page simply exists (spec §7.5).
     if (date === today) ensureDay(deps.db, profile, date, nowIso);
-    return buildDayView(deps.db, profile, date, today, nowIso, starterFor(deps.person.owner));
+    return buildDayView(deps.db, profile, date, today, nowIso, starterFor(deps.person.owner), deps.health);
   });
 
   // The calendar's month (spec §12). A repeated parameter arrives as an array, which counts as missing.

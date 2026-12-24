@@ -26,7 +26,7 @@ export function scoreColour(day: OverviewDay | undefined): string {
   return day.score >= 4 ? GOOD : day.score >= 2 ? NEAR : OFF;
 }
 
-function Card({ title, icon, tint, aside, children, label }: { title: string; icon: IconName; tint: string; aside?: ReactNode; children: ReactNode; label?: string }) {
+export function Card({ title, icon, tint, aside, children, label }: { title: string; icon: IconName; tint: string; aside?: ReactNode; children: ReactNode; label?: string }) {
   return (
     <section aria-label={label ?? title} className="raised mt-4 rounded-3xl p-4">
       <h2 className="flex items-center gap-2.5 font-semibold">

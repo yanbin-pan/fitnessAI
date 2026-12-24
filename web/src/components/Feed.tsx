@@ -8,6 +8,7 @@ import type { ChatMessage, CompanionId, CompanionStatus, DayView, Entry, SeenTip
 import { CompanionAvatar, useHoldHint } from "./CompanionButton.tsx";
 import { COMPANION_NAMES, DEFAULT_COMPANION } from "../shared.ts";
 import { EntryCard } from "./EntryCard.tsx";
+import { GlucoseProvider, ReplyReadings } from "./GlucoseChips.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { COMPOSER_TEXT_ID, setDraftText } from "./drafts.ts";
 import { tipAsk, tipText } from "../tips/text.ts";
@@ -260,6 +261,7 @@ function Bubble({
           </div>
         );
       })}
+      <ReplyReadings messageId={message.reply_to} />
     </div>
   );
 }
@@ -300,7 +302,7 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
     );
   }
   return (
-    <>
+    <GlucoseProvider view={view}>
       <ol className="flex flex-col gap-3 px-4 py-4">
         {hello && (
           <li>
@@ -330,6 +332,6 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
         )}
       </ol>
       {note}
-    </>
+    </GlucoseProvider>
   );
 }

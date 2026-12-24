@@ -5,12 +5,13 @@ import { buildDayView, getDay, recentDays, snapshotValues } from "../days/days.t
 import type { Sql } from "../db/types.ts";
 import type { EntryBefore } from "../log/entries.ts";
 import { earlierDays } from "../days/history.ts";
-import { healthContext } from "../health/records.ts";
+import { consentedAt, healthContext } from "../health/records.ts";
+import { addReading, glucoseContext } from "../glucose/glucose.ts";
 import { memoriesForCoach } from "../memories/memories.ts";
 import { getMessage, insertReply, listMessages, setMessageReaction, setMessageStatus } from "../messages/messages.ts";
 import { photoData } from "../photos/photos.ts";
 import { getProfile } from "../profile/profile.ts";
-import { todayIn } from "../time.ts";
+import { localDate, localTime, todayIn } from "../time.ts";
 import { runCoachLoop } from "./loop.ts";
 import type { CoachFailure, LoopStep } from "./loop.ts";
 import { hydrateTurns, photoRef, photosOnlyText } from "./photo-blocks.ts";
@@ -19,7 +20,7 @@ import { applyStaging, executeTool, fillsInPastDay, newStaging } from "./staging
 import type { ToolContext } from "./staging.ts";
 import { stepText } from "./steps.ts";
 import { appendTurns, getOrCreateThread, loadTurns } from "./thread.ts";
-import { COACH_TOOLS, MEMORY_TOOLS, SAVE_PRODUCT_TOOL } from "./tools.ts";
+import { COACH_TOOLS, GLUCOSE_TOOL, MEMORY_TOOLS, SAVE_PRODUCT_TOOL } from "./tools.ts";
 import { callsOn, recordRun } from "./usage.ts";
 
 export const MAX_MODEL_CALLS = 5;
@@ -110,6 +111,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
           recentDays(deps.db, profile, message.date, nowIso),
           deps.health ? healthContext(deps.health) : null,
           profile.sex,
+          deps.health ? glucoseContext(deps.db, deps.health, profile, now, (iso) => `${localDate(new Date(iso), profile.timezone)} ${localTime(new Date(iso), profile.timezone)}`) : null,
         ),
       },
       ...message.photo_ids.map(photoRef),
@@ -133,6 +135,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     newId: deps.newId ?? (() => randomUUID()),
     barcode: message.barcode,
     catalogue: deps.catalogue,
+    healthConsented: deps.health ? consentedAt(deps.health) !== null : false,
   };
 
   const onStep = deps.onStep;
@@ -151,7 +154,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     runCoachLoop({
       ai,
       system,
-      tools: [...COACH_TOOLS, ...(profile.memories === "on" ? MEMORY_TOOLS : []), ...(message.barcode ? [SAVE_PRODUCT_TOOL] : [])],
+      tools: [...COACH_TOOLS, ...(context.healthConsented ? [GLUCOSE_TOOL] : []), ...(profile.memories === "on" ? MEMORY_TOOLS : []), ...(message.barcode ? [SAVE_PRODUCT_TOOL] : [])],
       history,
       userTurn,
       execute: (name, input) => executeTool(name, input, context),
@@ -190,5 +193,12 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     const earlier = listMessages(tx, message.date).filter((m) => m.role === "user" && m.id !== messageId && m.created_at <= message.created_at);
     if (!earlier.at(-1)?.reaction) setMessageReaction(tx, messageId, result.reaction);
   });
+  // Readings live in health.db: written once the message has committed, so a failed run keeps none.
+  if (deps.health && staging.readings.length > 0) {
+    const health = deps.health;
+    health.transaction((tx) => {
+      for (const reading of staging.readings) addReading(tx, reading, doneIso);
+    });
+  }
   return { outcome: "done", calls: result.calls, usage: result.usage };
 }
