@@ -91,7 +91,7 @@ jobs:
           grep -q 'startupProbe:' "$r" || fail "The startup probe covers the database lock wait."
           grep -q 'ReadWriteOnce' "$r" || fail "The PVC must be ReadWriteOnce."
           grep -q 'storageClassName: ssd' "$r" || fail "The PVC must use the backed-up ssd class."
-          grep -q 'memory: 384Mi' "$r" || fail "The memory limit is missing."
+          grep -q 'memory: 768Mi' "$r" || fail "The memory limit is missing."
           echo "Manifests render correctly."
 
   secrets:
