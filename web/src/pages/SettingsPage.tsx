@@ -107,9 +107,8 @@ function Home({ view }: { view: ProfileView }) {
   const healthCount = facts.filter((fact) => fact.kind !== "diet" && fact.kind !== "food").length;
   const training = about.sessions_week !== null ? t.prefs.sessions(about.sessions_week) : about.sports.map((s) => t.onboarding.training.sportNames[s]).join(", ");
   const showSkin = about.focus.includes("skin") || about.skin_goals.length > 0;
-  // Blood sugar (2026-12-24): only when it is on, set by hand, or blood results are something they work on.
+  // Blood sugar (2026-12-24): always listed, so anyone can turn it on; on Auto it says whether it is on now.
   const glucose = useGlucoseInsights().data;
-  const showGlucose = Boolean(glucose?.focus) || about.glucose !== "auto" || about.focus.includes("bloods");
   return (
     <main className={`${main} flex flex-col gap-5`}>
       <h1 className="text-2xl font-bold tracking-tight">{t.settings.title}</h1>
@@ -131,7 +130,7 @@ function Home({ view }: { view: ProfileView }) {
         <Row to="/health" icon="ecg_heart" tint="rose" label={t.prefs.rows.health} value={healthCount > 0 ? t.prefs.items(healthCount) : undefined} />
         <Row to="food" icon="restaurant" tint="amber" label={t.prefs.rows.food} value={health?.consented_at ? (diets.join(", ") || t.onboarding.food.everything) : undefined} />
         <Row to="training" icon="fitness_center" tint="blue" label={t.prefs.rows.training} value={training} />
-        {showGlucose && <Row to="glucose" icon="bloodtype" tint="rose" label={t.glucose.title} value={about.glucose === "off" ? t.glucose.setting.off : unitLabel(profile.about.glucose_unit ?? defaultGlucoseUnit(profile.language), t)} />}
+        <Row to="glucose" icon="bloodtype" tint="rose" label={t.glucose.title} value={glucose?.focus ? unitLabel(profile.about.glucose_unit ?? defaultGlucoseUnit(profile.language), t) : t.glucose.setting.off} />
         {showSkin && <Row to="skin" icon="lightbulb" tint="violet" label={t.prefs.rows.skin} value={about.skin_goals.map((g) => t.onboarding.skin.goalNames[g]).join(", ")} />}
       </Group>
       <Group label={t.prefs.groups.app}>
