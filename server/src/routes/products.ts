@@ -6,6 +6,7 @@ import type { AppDeps } from "../deps.ts";
 import { foodData } from "../log/convert.ts";
 import { getEntry, insertEntry } from "../log/entries.ts";
 import type { FoodItemData } from "../log/entries.ts";
+import { withCatalogue } from "../products/catalogue.ts";
 import { openFoodFacts } from "../products/off.ts";
 import { cachedProduct, findProduct } from "../products/products.ts";
 import { getProfile } from "../profile/profile.ts";
@@ -27,7 +28,7 @@ export function registerProductRoutes(app: FastifyInstance, appDeps: AppDeps): v
     const outcome = await findProduct(
       {
         db: deps.db,
-        lookup: deps.productLookup ?? openFoodFacts,
+        lookup: withCatalogue(deps.productLookup ?? openFoodFacts, deps.catalogue),
         ai: deps.ai,
         dailyCallCap: deps.person.owner ? deps.callCaps.owner : deps.callCaps.guest,
         now,

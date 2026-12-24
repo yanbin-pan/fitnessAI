@@ -4,6 +4,7 @@ import type { Verifier } from "./auth/access.ts";
 import type { Sql } from "./db/types.ts";
 import type { Metrics } from "./metrics.ts";
 import type { People, Person } from "./people/people.ts";
+import type { Catalogue } from "./products/catalogue.ts";
 import type { ProductLookup } from "./products/off.ts";
 import type { WeatherSource } from "./weather/openMeteo.ts";
 
@@ -27,6 +28,8 @@ export interface AppDeps {
   metrics?: Metrics;
   /** Where barcodes are looked up: Open Food Facts unless a test replaces it. */
   productLookup?: ProductLookup;
+  /** Italian products (2026-12-24): label values for branded foods the coach logs, and scans Open Food Facts can't answer. */
+  catalogue?: Catalogue | null;
   /** Where weather and city search come from: Open-Meteo unless a test replaces it. */
   weather?: WeatherSource;
   /** How often a live-steps stream says it is still there (spec §6.3); 15 s unless a test changes it. */
