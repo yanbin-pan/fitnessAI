@@ -251,12 +251,12 @@ function Bubble({
         // Undo is a small icon in the corner of the reply's last undoable card (2026-10-21), and takes back all of them.
         const undo =
           onUndo && card.id === lastUndoable ? () => (reverted.length > 0 ? onUndo(undoable, message.id) : onUndo(undoable)) : undefined;
-        if (entry.date === date) return <EntryCard key={card.id} entry={entry} onEdit={onEdit} onUndo={undo} />;
+        if (entry.date === date) return <EntryCard key={card.id} entry={entry} onEdit={onEdit} onUndo={undo} swipe={{ viewDate: date, today }} />;
         // Back-dated by the coach ("yesterday I had..."): it belongs to another day, so say which.
         return (
           <div key={card.id} className="flex flex-col gap-1">
             <span className="text-xs text-muted">{t.feed.loggedTo(dayLabel(entry.date, today, t))}</span>
-            <EntryCard entry={entry} onEdit={onEdit} onUndo={undo} />
+            <EntryCard entry={entry} onEdit={onEdit} onUndo={undo} swipe={{ viewDate: date, today }} />
           </div>
         );
       })}
@@ -319,6 +319,7 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
                 entry={item.entry}
                 onEdit={onEdit}
                 onUndo={onUndo && (item.entry.source === "regular" || item.entry.source === "barcode") ? () => onUndo([item.entry.id]) : undefined}
+                swipe={{ viewDate: view.date, today: view.today }}
               />
             </li>
           ) : (
