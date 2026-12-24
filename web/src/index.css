@@ -359,6 +359,7 @@ body {
   .drop-down,
   .companion-pop,
   .reaction-pop,
+  .just-pasted,
   .summary-strip {
     animation-name: fade-in;
   }
@@ -422,4 +423,25 @@ body {
   border: 2px solid var(--nm-accent);
   animation: merge-ring 650ms ease-out forwards;
   pointer-events: none;
+}
+
+/* A pasted card (2026-12-24): it settles in with a soft accent ring that fades, so it is clear where the paste went. */
+@keyframes just-pasted {
+  0% {
+    transform: scale(0.96);
+    outline-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+  }
+  30% {
+    transform: none;
+    outline-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+.just-pasted {
+  border-radius: 1rem;
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  animation: just-pasted 1400ms var(--ease-out-strong);
 }

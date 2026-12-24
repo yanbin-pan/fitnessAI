@@ -412,12 +412,12 @@ describe("pasting copied entries", () => {
     expect(source.json().entries.map((e: { id: string }) => e.id)).toEqual([breakfast.id, run.id]);
   });
 
-  it("pastes onto today no later than now", async () => {
+  it("pastes onto today at the time of the paste", async () => {
     ctx = await withProfile();
     const dinner = await log("2026-10-02", "19:00", [banana]);
     const lunch = await log("2026-10-02", "12:00", [banana]);
     const res = await paste("2026-10-03", [{ id: randomUUID(), from: dinner.id }, { id: randomUUID(), from: lunch.id }]);
-    expect(res.json().entries.map((e: { logged_at: string }) => e.logged_at)).toEqual([NOW.toISOString(), "2026-10-03T11:00:00.000Z"]);
+    expect(res.json().entries.map((e: { logged_at: string }) => e.logged_at)).toEqual([NOW.toISOString(), NOW.toISOString()]);
   });
 
   it("can paste the same entry twice, and stores each copy once however often it is sent", async () => {

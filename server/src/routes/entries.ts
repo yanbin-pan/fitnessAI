@@ -57,7 +57,9 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
   });
 
   // Pastes copies of logged entries onto a day: the same items with the same nutrition, and no coach (so no tokens).
-  // A copy keeps the time of day of the entry it came from, except that one pasted onto today is never later than now.
+  // A copy pasted onto today is logged now, like a manual add, so its card lands at the bottom of the chat where the paste
+  // was tapped (2026-12-24: kept at the source's time of day, it went in far up the chat, out of sight). A copy pasted
+  // onto an earlier day keeps the time of day of the entry it came from.
   app.post("/api/entries/copy", async (req, reply) => {
     const deps = forRequest(appDeps, req);
     const input = parseBody(EntryCopyInput, req.body, reply);
@@ -83,11 +85,12 @@ export function registerEntryRoutes(app: FastifyInstance, appDeps: AppDeps): voi
       deps.db.transaction((tx) => {
         ensureDay(tx, profile, input.date, nowIso);
         for (const { id, source } of pastes) {
-          const at = zonedTimeToInstant(input.date, localTime(new Date(source.logged_at), profile.timezone), profile.timezone);
+          const at = input.date === today ? now
+            : zonedTimeToInstant(input.date, localTime(new Date(source.logged_at), profile.timezone), profile.timezone);
           insertEntry(tx, {
             id,
             date: input.date,
-            logged_at: (input.date === today && at > now ? now : at).toISOString(),
+            logged_at: at.toISOString(),
             source: "manual",
             message_id: null,
             ...itemsOf(source),
