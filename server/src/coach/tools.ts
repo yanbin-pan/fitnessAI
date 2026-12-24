@@ -10,6 +10,9 @@ const FoodToolItem = z.strictObject({
   name: z.string().describe("The food or drink in the app's language (reply_language), e.g. 'Porridge with semi-skimmed milk'"),
   quantity: z.string().describe("The portion as eaten, in the app's language (reply_language), e.g. '1 bowl (250 g)'"),
   grams: z.number().nullable().describe("Weight in grams, known or estimated; null for a drink measured in ml"),
+  product: z
+    .string()
+    .describe("For a branded packaged product: brand and product as printed on the pack, in its original language, e.g. 'Mulino Bianco Pan di Stelle' or 'Rana Tortellini prosciutto crudo'; empty for unbranded or home-made food, and when the person gave the nutrition values themselves"),
   kcal: z.number(),
   protein_g: z.number(),
   carbs_g: z.number(),

@@ -8,6 +8,7 @@ import { interactionsReader } from "./companion/metrics.ts";
 import { engagementReader } from "./engagement/metrics.ts";
 import { createMetrics, registerCompanionInteractions, registerEngagement, registerSpend, seedPeople, serveMetrics } from "./metrics.ts";
 import { createPeople, personKey, shortKey } from "./people/people.ts";
+import { createCatalogue } from "./products/catalogue.ts";
 import { getProfile } from "./profile/profile.ts";
 import { spendReader } from "./spend.ts";
 
@@ -42,8 +43,11 @@ seedPeople(
   metrics,
   listed.map((email) => ({ key: personKey(email), owner: email === config.ownerEmail })),
 );
+// Italian products (2026-12-24): opened as it is; built or renewed in the background once the app is up.
+const catalogue = createCatalogue(config.dataDir);
 const app = buildApp({
   people,
+  catalogue,
   verifier,
   ai,
   now: () => new Date(),
@@ -83,6 +87,12 @@ const insightsJob = startInsights({
 });
 const metricsServer = await serveMetrics(metrics, config.metricsPort, host);
 await app.listen({ host, port: config.port });
+// The first build waits a few minutes, so a deploy settles first; then a daily check renews it once a month.
+const refreshCatalogue = () => void catalogue.refreshIfStale(app.log);
+const catalogueStart = setTimeout(refreshCatalogue, 5 * 60_000);
+const catalogueDaily = setInterval(refreshCatalogue, 24 * 3600_000);
+catalogueStart.unref();
+catalogueDaily.unref();
 if (!ai) app.log.warn("ANTHROPIC_API_KEY is not set: the coach is off; manual logging still works");
 
 let stopping = false;
@@ -93,9 +103,12 @@ async function shutdown(signal: string): Promise<void> {
   job.stop();
   retention.stop();
   insightsJob.stop();
+  clearTimeout(catalogueStart);
+  clearInterval(catalogueDaily);
   metricsServer.close();
   await app.close();
   people.close();
+  catalogue.close();
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

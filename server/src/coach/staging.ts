@@ -12,6 +12,8 @@ import type { MemoryInput } from "../shared.ts";
 import { ForgetInput, LogItemsInput, MergeEntriesInput, RememberInput, SaveProductInput, UpdateEntryInput, amountIssues } from "./tools.ts";
 import { saveLabel } from "../products/products.ts";
 import type { FoundProduct } from "../products/off.ts";
+import type { Catalogue } from "../products/catalogue.ts";
+import { labelFood } from "../products/label-match.ts";
 import type { ExerciseToolItem, FoodToolItem } from "./tools.ts";
 
 // Tool calls are validated and STAGED here; nothing touches the database until
@@ -49,6 +51,8 @@ export interface ToolContext {
   newId: () => string;
   /** The barcode whose label is in the message's photos, if the person came from the scanner. */
   barcode?: string | null;
+  /** Italian products by name (2026-12-24): a branded item gets its label values from here. */
+  catalogue?: Catalogue | null;
 }
 
 export interface ToolOutcome {
@@ -63,9 +67,11 @@ function zodFailure(error: z.ZodError): ToolOutcome {
   return fail(error.issues.map((issue) => `${issue.path.map(String).join(".") || "input"}: ${issue.message}`).join("; "));
 }
 
-function foodFromTool(food: FoodToolItem): FoodItemData {
+function foodFromTool(food: FoodToolItem, ctx: ToolContext): FoodItemData {
+  const { product, ...item } = food;
   // Free sugars are part of the total: an estimate above it is held to it rather than sent back, which would cost a turn.
-  return { ...food, added_sugars_g: Math.min(food.added_sugars_g, food.sugars_g), saved_food_id: null };
+  const data = { ...item, added_sugars_g: Math.min(item.added_sugars_g, item.sugars_g), saved_food_id: null };
+  return labelFood(data, product, ctx.catalogue, ctx.profile.language);
 }
 
 function exerciseFromTool(item: ExerciseToolItem, weightKg: number): ExerciseItemData {
@@ -124,7 +130,7 @@ function logItems(raw: unknown, ctx: ToolContext): ToolOutcome {
     logged_at: loggedAt.toISOString(),
     source: ctx.source,
     message_id: ctx.messageId,
-    foods: input.foods.map(foodFromTool),
+    foods: input.foods.map((food) => foodFromTool(food, ctx)),
     exercises: input.exercises.map((item) => exerciseFromTool(item, weight)),
   };
   ctx.staging.creates.push(entry);
@@ -141,7 +147,7 @@ function updateEntry(raw: unknown, ctx: ToolContext): ToolOutcome {
   const staged = ctx.staging.creates.find((e) => e.id === input.entry_id);
   if (staged) {
     const weight = ctx.weightKg(staged.date);
-    staged.foods = input.foods.map(foodFromTool);
+    staged.foods = input.foods.map((food) => foodFromTool(food, ctx));
     staged.exercises = input.exercises.map((item) => exerciseFromTool(item, weight));
     return ok(summary(staged.id, staged.date, staged.foods, staged.exercises));
   }
@@ -154,7 +160,7 @@ function updateEntry(raw: unknown, ctx: ToolContext): ToolOutcome {
     return fail(`entries older than ${MAX_BACKDATE_DAYS} days can't be changed here`);
   }
   const weight = ctx.weightKg(existing.date);
-  const foods = input.foods.map(foodFromTool);
+  const foods = input.foods.map((food) => foodFromTool(food, ctx));
   const exercises = input.exercises.map((item) => exerciseFromTool(item, weight));
   ctx.staging.updates.set(existing.id, { foods, exercises });
   return ok(summary(existing.id, existing.date, foods, exercises));

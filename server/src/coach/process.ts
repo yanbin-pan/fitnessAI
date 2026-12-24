@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Catalogue } from "../products/catalogue.ts";
 import type { AiClient, AiMessage, AiUsage } from "../ai/client.ts";
 import { buildDayView, getDay, recentDays, snapshotValues } from "../days/days.ts";
 import type { Sql } from "../db/types.ts";
@@ -35,6 +36,8 @@ export interface CoachDeps {
   /** Model calls this person may start per local day (2.2 §6): AI_DAILY_CALL_CAP for the owner, GUEST_DAILY_CALL_CAP for a guest. */
   dailyCallCap: number;
   newId?: () => string;
+  /** Italian products by name (2026-12-24); without it the coach's own estimates stand. */
+  catalogue?: Catalogue | null;
   /** Hears each step of the work (spec §6.3). Best effort: it can never stop the coach. */
   onStep?: (text: string) => void;
 }
@@ -129,6 +132,7 @@ export async function processMessage(deps: CoachDeps, messageId: string): Promis
     staging,
     newId: deps.newId ?? (() => randomUUID()),
     barcode: message.barcode,
+    catalogue: deps.catalogue,
   };
 
   const onStep = deps.onStep;

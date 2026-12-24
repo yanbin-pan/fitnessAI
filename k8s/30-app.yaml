@@ -116,8 +116,10 @@ spec:
             requests:
               cpu: 50m
               memory: 64Mi
+            # 768Mi since 2026-12-24: the monthly rebuild of the Italian product catalogue streams a 1.6 GB export
+            # in a worker and peaks around 400 MB above the app's own use for a couple of minutes.
             limits:
-              memory: 384Mi
+              memory: 768Mi
       volumes:
         - name: data
           persistentVolumeClaim:
