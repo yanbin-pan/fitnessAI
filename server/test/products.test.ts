@@ -42,6 +42,12 @@ function lookupOf(table: Record<string, FoundProduct | null | "down">) {
 }
 
 describe("parseProduct", () => {
+  it("keeps the quality facts: Nutri-Score, NOVA group, additives and an organic label", () => {
+    const p = parseProduct({ ...RAW_YOGHURT, nutriscore_grade: "d", nova_group: 4, additives_tags: ["en:e250", "en:e322i", "en:not-an-additive"], labels_tags: ["en:eu-organic"] })!;
+    expect(p.quality).toEqual({ nutriscore: "d", nova: 4, additives: ["e250", "e322i"], organic: true });
+    expect(parseProduct(RAW_YOGHURT)!.quality).toBeNull();
+  });
+
   it("reads nutrients per 100 g, names by language, serving and brand", () => {
     const p = parseProduct(RAW_YOGHURT)!;
     expect(p).toMatchObject({

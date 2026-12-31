@@ -1,6 +1,7 @@
 import type { Drink, Micro } from "../shared.ts";
 import { LANGUAGES } from "../shared.ts";
-import type { ProductNutrients } from "../shared.ts";
+import type { ProductNutrients, ProductQuality } from "../shared.ts";
+import { parseQuality } from "../shared.ts";
 
 // Open Food Facts (https://world.openfoodfacts.org), ODbL. One product read per scan, and only on a cache miss: their
 // API asks for a User-Agent naming the app and allows about 15 product reads a minute per IP.
@@ -15,6 +16,8 @@ export interface FoundProduct {
   beverage: boolean;
   drink: Drink | null;
   per_100: ProductNutrients;
+  /** Absent for a label read from a photo. */
+  quality?: ProductQuality | null;
 }
 
 /** Looks a barcode up; null when the database has no usable product for it. Throws when it can't be reached. */
@@ -24,6 +27,7 @@ const USER_AGENT = "Zabaione/1.0 (https://zabaione.app)";
 const FIELDS = [
   "product_name", "generic_name", "lang", "brands", "quantity", "product_quantity", "product_quantity_unit",
   "serving_quantity", "serving_quantity_unit", "nutriments", "categories_tags",
+  "nutriscore_grade", "nova_group", "additives_tags", "labels_tags",
   ...LANGUAGES.map((l) => `product_name_${l}`),
 ];
 
@@ -117,5 +121,6 @@ export function parseProduct(p: Record<string, unknown>): FoundProduct | null {
       alcohol_pct: alcohol > 0.5 ? alcohol : 0,
       micros,
     },
+    quality: parseQuality(p),
   };
 }

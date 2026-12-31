@@ -1,4 +1,5 @@
 import type { FoodItemInput, MicroAmount } from "./schemas.ts";
+import type { ProductQuality } from "./quality.ts";
 import type { Drink } from "./vocab.ts";
 
 // Packaged products found by barcode (2026-12-07 barcode design). Their nutrients come from Open Food Facts per 100 g
@@ -41,6 +42,8 @@ export interface Product {
   per_100: ProductNutrients;
   /** Where the numbers came from: Open Food Facts, or a label Zabaione read from a photo (2026-12-08). */
   source: "off" | "label";
+  /** Nutri-Score, processing and additives from Open Food Facts (2026-12-31); null when unknown or read from a label. */
+  quality: ProductQuality | null;
 }
 
 

@@ -9,8 +9,8 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import { storeDay } from "../queries.ts";
-import { BARCODE, productItem } from "../shared.ts";
-import type { Entry, EntryResult, Product } from "../shared.ts";
+import { BARCODE, productItem, qualityScore } from "../shared.ts";
+import type { Entry, EntryResult, Product, QualityBand } from "../shared.ts";
 import { getDecoder } from "./decoder.ts";
 
 // Barcode scanning (2026-12-07 design canvas): a dark viewfinder; a scan opens a sheet with the product and its portions;
@@ -82,6 +82,72 @@ function SourceChip({ source }: { source: Product["source"] }) {
   );
 }
 
+const BAND_TINT: Record<QualityBand, string> = { great: "tint-green", good: "tint-teal", fair: "tint-amber", poor: "tint-rose" };
+const RISK_DOT = { high: "bg-danger", moderate: "bg-watch", low: "bg-muted" } as const;
+
+/** The food quality score (2026-12-31, Bin picked the ring): it takes the place of the food icon, like the calorie ring
+ * on Today; tapping it shows what the number is made of. */
+function QualityRing({ quality, open, onToggle }: { quality: Product["quality"]; open: boolean; onToggle: () => void }) {
+  const t = useT();
+  const q = qualityScore(quality);
+  if (!q) return null;
+  const r = 23;
+  const length = 2 * Math.PI * r;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls="quality-details"
+      aria-label={t.scan.quality.label(q.score, t.scan.quality.bands[q.band])}
+      onClick={onToggle}
+      className={`tap raised-sm ${BAND_TINT[q.band]} relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full`}
+    >
+      <svg width="56" height="56" viewBox="0 0 56 56" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="var(--nm-line)" strokeWidth="5" />
+        {q.score > 0 && (
+          <circle cx="28" cy="28" r={r} fill="none" stroke="var(--tint)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(length * q.score) / 100} ${length}`} />
+        )}
+      </svg>
+      <span className="relative text-lg font-bold tabular-nums text-[var(--tint-ink)]">{q.score}</span>
+    </button>
+  );
+}
+
+function QualityDetails({ quality }: { quality: Product["quality"] }) {
+  const t = useT();
+  const q = qualityScore(quality);
+  if (!q || !quality) return null;
+  const tq = t.scan.quality;
+  const rows: [string, string][] = [[tq.nutrition, `Nutri-Score ${quality.nutriscore!.toUpperCase()}`]];
+  if (quality.nova) rows.push([tq.processing, tq.nova[quality.nova - 1]]);
+  if (quality.organic) rows.push([tq.organic, "✓"]);
+  return (
+    <div id="quality-details" className="pressed mt-3 rounded-2xl px-4 py-3 text-sm">
+      <dl className="flex flex-col gap-1.5">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3">
+            <dt className="text-muted">{k}</dt>
+            <dd className="text-right font-medium">{v}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3">
+          <dt className="text-muted">{tq.additives}</dt>
+          <dd className="flex flex-wrap justify-end gap-x-2.5 gap-y-1 text-right font-medium">
+            {q.flagged.length === 0 ? tq.none : q.flagged.map((f) => (
+              <span key={f.code} className="inline-flex items-center gap-1" title={tq.risk[f.risk]}>
+                <span className={`h-1.5 w-1.5 rounded-full ${RISK_DOT[f.risk]}`} aria-hidden="true" />
+                {f.code.toUpperCase()}
+                <span className="sr-only">({tq.risk[f.risk]})</span>
+              </span>
+            ))}
+          </dd>
+        </div>
+      </dl>
+      {q.flagged.some((f) => f.risk === "high") && <p className="mt-2 text-xs text-muted">{tq.capped}</p>}
+    </div>
+  );
+}
+
 export function Scanner({
   date, onClose, onLogged, onSnapLabel, onDescribe,
 }: {
@@ -104,6 +170,7 @@ export function Scanner({
   const [code, setCode] = useState<string | null>(null);
   const [current, setCurrent] = useState<{ product: Product; portion: string; grams: number } | null>(null);
   const [basket, setBasket] = useState<Picked[]>([]);
+  const [qualityOpen, setQualityOpen] = useState(false);
   // The entry id belongs to this scanner's basket, so logging again after a lost reply stores it once.
   const entryId = useRef(crypto.randomUUID());
 
@@ -181,6 +248,7 @@ export function Scanner({
       const product = await api<Product>(`/api/products/${barcode}`);
       const portion = defaultPortion(portionsOf(product, t));
       setCurrent({ product, portion: portion.key, grams: portion.grams });
+      setQualityOpen(false);
       setPhase("found");
     } catch (error) {
       setPhase(error instanceof ApiError && error.status === 404 ? "missing" : "unavailable");
@@ -202,6 +270,7 @@ export function Scanner({
     return { key: crypto.randomUUID(), product: current.product, grams: current.grams, quantity };
   };
   const preview = current ? productItem(current.product, current.grams, "") : null;
+  const score = current ? qualityScore(current.product.quality) : null;
   const all = [...basket, ...(current && phase === "found" ? [currentPick()!] : [])];
   const items = all.map((p) => productItem(p.product, p.grams, p.quantity));
   const total = {
@@ -392,15 +461,26 @@ export function Scanner({
               {phase === "found" && current && preview && (
                 <div className={basket.length > 0 ? "mt-4" : ""}>
                   <div className="flex items-center gap-3.5">
-                    <span className="well-tint tint-blue flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl">
-                      <Icon name={current.product.beverage ? "local_bar" : "nutrition"} size={24} />
-                    </span>
+                    {score ? (
+                      <QualityRing quality={current.product.quality} open={qualityOpen} onToggle={() => setQualityOpen((o) => !o)} />
+                    ) : (
+                      <span className="well-tint tint-blue flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl">
+                        <Icon name={current.product.beverage ? "local_bar" : "nutrition"} size={24} />
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block text-lg font-bold leading-tight">{current.product.name}</span>
-                      {current.product.brand && <span className="block text-sm text-muted">{current.product.brand}</span>}
+                      {(current.product.brand || score) && (
+                        <span className="block text-sm text-muted">
+                          {current.product.brand}
+                          {current.product.brand && score && " · "}
+                          {score && <span className={`font-semibold text-[var(--tint-ink)] ${BAND_TINT[score.band]}`}>{t.scan.quality.bands[score.band]}</span>}
+                        </span>
+                      )}
                       <span className="mt-1 block"><SourceChip source={current.product.source} /></span>
                     </span>
                   </div>
+                  {qualityOpen && <QualityDetails quality={current.product.quality} />}
                   <p className="mt-5 mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">{t.scan.portion}</p>
                   <div role="radiogroup" aria-label={t.scan.portion} className="flex flex-wrap gap-2.5">
                     {portions.map((p) => {

@@ -240,6 +240,19 @@ export const it: Messages = {
   },
   scan: {
     fromLabel: "Dalla tua etichetta",
+    /** Food quality score on the scan sheet (2026-12-31). */
+    quality: {
+      label: (score: number, band: string) => `Punteggio qualità ${score} su 100, ${band}. Mostra dettagli`,
+      bands: { great: "Ottimo", good: "Buono", fair: "Discreto", poor: "Scarso" },
+      nutrition: "Nutrizione",
+      processing: "Lavorazione",
+      nova: ["Non lavorato", "Ingrediente da cucina", "Lavorato", "Ultra-processato"] as [string, string, string, string],
+      additives: "Additivi",
+      none: "Nessuno",
+      organic: "Biologico",
+      risk: { high: "Rischio più alto", moderate: "Qualche dubbio", low: "Poco rilevante" },
+      capped: "Un additivo a rischio più alto tiene il punteggio sotto 50.",
+    },
     open: "Scansiona un codice a barre",
     close: "Chiudi lo scanner",
     hint: "Inquadra il codice a barre",
