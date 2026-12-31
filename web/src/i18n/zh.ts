@@ -530,6 +530,14 @@ export const zh: Messages = {
     protein: "蛋白质",
     fibre: "膳食纤维",
     fruitVeg: "蔬菜水果",
+    /** Food quality section of the weekly report (2026-12-31). */
+    quality: {
+      title: "食物质量",
+      greatOrGood: "很好或良好",
+      ofCalories: "占食物热量的比例",
+      pullingDown: "拉低评分的食物",
+      partial: (p: number) => `基于你 ${p}% 的食物热量：其余没有重量，无法评分。`,
+    },
     trainingTile: "训练",
     activeTile: "运动消耗",
     loadTile: "训练负荷",

@@ -35,6 +35,7 @@ const REPORT: InsightReport = {
   training: { summary: "Three sessions a week.", findings: [{ title: "Legs missing", detail: "No leg sets.", severity: "watch", foods: [] }] },
   recovery: { status: "balanced", detail: "Load is steady at 1.0." },
   focus: ["Add a pear to lunch."],
+  quality_tip: "Swap one biscuit snack for a pear and a few almonds.",
 };
 
 type Db = ReturnType<typeof openTestDb>["db"];

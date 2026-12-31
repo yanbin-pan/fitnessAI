@@ -530,6 +530,14 @@ export const lt: Messages = {
     protein: "Baltymai",
     fibre: "Skaidulos",
     fruitVeg: "Vaisiai ir daržovės",
+    /** Food quality section of the weekly report (2026-12-31). */
+    quality: {
+      title: "Maisto kokybė",
+      greatOrGood: "puiku arba gerai",
+      ofCalories: "maisto kalorijų dalis",
+      pullingDown: "Kas ją mažina",
+      partial: (p: number) => `Pagal ${p}% maisto kalorijų: likusieji neturėjo svorio, pagal kurį vertinti.`,
+    },
     trainingTile: "Treniruotės",
     activeTile: "Aktyvi energija",
     loadTile: "Krūvis",

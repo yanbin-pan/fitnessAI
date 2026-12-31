@@ -565,6 +565,14 @@ export const en = {
     protein: "Protein",
     fibre: "Fibre",
     fruitVeg: "Fruit and veg",
+    /** Food quality section of the weekly report (2026-12-31). */
+    quality: {
+      title: "Food quality",
+      greatOrGood: "great or good",
+      ofCalories: "share of food calories",
+      pullingDown: "Pulling it down",
+      partial: (p: number) => `Based on ${p}% of your food calories: the rest had no weight to score.`,
+    },
     trainingTile: "Training",
     activeTile: "Active energy",
     loadTile: "Training load",

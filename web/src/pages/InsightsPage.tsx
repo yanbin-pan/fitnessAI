@@ -339,6 +339,78 @@ function FiveADay({ stats }: { stats: InsightStats }) {
   );
 }
 
+const QUALITY_BANDS = ["great", "good", "fair", "poor"] as const;
+type Band = (typeof QUALITY_BANDS)[number];
+const QUALITY_FILL: Record<Band, string> = { great: "bg-[#2fa36f]", good: "bg-[#7cc9b3]", fair: "bg-[#f2a93b]", poor: "bg-[#ec6f8e]" };
+const QUALITY_INK: Record<Band, string> = {
+  great: "text-good", good: "text-[#0e6f78] dark:text-[#5fc7cf]", fair: "text-[#9a5d00] dark:text-[#f2a93b]", poor: "text-[#b03358] dark:text-[#f08aa4]",
+};
+
+/** Food quality this week (2026-12-31, Bin picked the report section): the split as one thin bar, the foods pulling it
+ *  down, and the coach's one swap. The numbers are worked out in code; only the tip is written by the model. */
+function FoodQuality({ report, stats }: { report: InsightReport | null; stats: InsightStats }) {
+  const t = useT();
+  const q = stats.quality;
+  if (!q) return null;
+  const tq = t.insights.quality;
+  const change = q.good_pct_before === null ? null : q.good_pct - q.good_pct_before;
+  return (
+    <Section title={tq.title} icon="nutrition" tint="tint-green">
+      <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
+        <span className={`text-3xl font-bold tabular-nums ${q.good_pct >= 50 ? "text-good" : QUALITY_INK.fair}`}>{q.good_pct}%</span>
+        <span className="text-sm text-muted">{tq.greatOrGood}</span>
+        {change !== null && change !== 0 && (
+          <span className={`text-sm font-semibold ${change > 0 ? "text-good" : "text-muted"}`}>
+            {change > 0 ? "+" : "−"}
+            {Math.abs(change)} <span className="font-normal text-muted">{t.insights.vsBefore}</span>
+          </span>
+        )}
+      </p>
+      <div
+        role="img"
+        aria-label={QUALITY_BANDS.map((b) => `${t.scan.quality.bands[b]} ${q.bands[b]}%`).join(", ")}
+        className="pressed mt-3 flex h-3 overflow-hidden rounded-full p-0.5"
+      >
+        {QUALITY_BANDS.filter((b) => q.bands[b] > 0).map((b) => (
+          <span key={b} className={`${QUALITY_FILL[b]} h-full first:rounded-l-full last:rounded-r-full`} style={{ width: `${q.bands[b]}%` }} />
+        ))}
+      </div>
+      <p aria-hidden="true" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
+        {QUALITY_BANDS.map((b) => (
+          <span key={b} className="flex items-center gap-1">
+            <span className={`h-2 w-2 rounded-sm ${QUALITY_FILL[b]}`} />
+            {t.scan.quality.bands[b]} {q.bands[b]}%
+          </span>
+        ))}
+        <span className="ml-auto">{tq.ofCalories}</span>
+      </p>
+      {q.culprits.length > 0 && (
+        <div className="pressed mt-4 rounded-2xl px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">{tq.pullingDown}</p>
+          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+            {q.culprits.map((c) => (
+              <li key={c.name} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0">
+                  {c.name}
+                  {c.times > 1 && <span className="text-muted"> ×{c.times}</span>}
+                </span>
+                <span className={`shrink-0 font-semibold ${QUALITY_INK[c.band]}`}>{t.scan.quality.bands[c.band]}</span>
+              </li>
+            ))}
+          </ul>
+          {report?.quality_tip && (
+            <p className="mt-3 flex gap-2 border-t border-[var(--nm-line)] pt-3 text-sm">
+              <Icon name="lightbulb" size={16} className="mt-0.5 shrink-0 text-accent-ink" />
+              {report.quality_tip}
+            </p>
+          )}
+        </div>
+      )}
+      {q.scored_pct < 80 && <p className="mt-2 text-xs text-muted">{tq.partial(q.scored_pct)}</p>}
+    </Section>
+  );
+}
+
 function Report({ report, stats, previous }: { report: InsightReport | null; stats: InsightStats; previous: WeekPoint | null }) {
   const t = useT();
   return (
@@ -381,6 +453,7 @@ function Report({ report, stats, previous }: { report: InsightReport | null; sta
           </ul>
         )}
       </Section>
+      <FoodQuality report={report} stats={stats} />
       <Section
         title={t.insights.training}
         icon="fitness_center"

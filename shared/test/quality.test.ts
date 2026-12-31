@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { additiveRisk, parseQuality, qualityScore } from "../src/quality.ts";
+import { additiveRisk, estimateGrade, itemQuality, parseQuality, qualityScore, weekQuality } from "../src/quality.ts";
+import type { QualityItem } from "../src/quality.ts";
 
 describe("qualityScore", () => {
   it("has no number without a Nutri-Score", () => {
@@ -51,5 +52,48 @@ describe("parseQuality", () => {
 
   it("is null when there is nothing to say", () => {
     expect(parseQuality({ nutriscore_grade: "unknown", nova_group: "", additives_tags: "", labels_tags: "" })).toBeNull();
+  });
+});
+
+const food = (over: Partial<QualityItem>): QualityItem => ({
+  name: "x", grams: 100, fluid_ml: 0, kcal: 100, protein_g: 0, fibre_g: 0, saturated_fat_g: 0, sugars_g: 0, salt_g: 0, alcohol_units: 0, groups: [], ...over,
+});
+const BROCCOLI = food({ name: "Broccoli", grams: 150, kcal: 51, protein_g: 4, fibre_g: 4, sugars_g: 2, groups: [{ group: "vegetables", portions: 2 }] });
+const SPREAD = food({ name: "Nutella toast", grams: 60, kcal: 320, protein_g: 4, fibre_g: 1.5, saturated_fat_g: 5.5, sugars_g: 28, salt_g: 0.3, groups: [{ group: "ultra_processed", portions: 1 }] });
+const BACON = food({ name: "Bacon", grams: 50, kcal: 230, protein_g: 12, saturated_fat_g: 7, salt_g: 1.6, groups: [{ group: "processed_meat", portions: 1 }] });
+
+describe("estimateGrade", () => {
+  it("grades by nutrients per 100 g, like Nutri-Score", () => {
+    expect(estimateGrade(BROCCOLI)).toBe("a");
+    expect(estimateGrade(SPREAD)).toBe("e");
+    expect(estimateGrade(food({ grams: null }))).toBeNull();
+  });
+
+  it("grades drinks by sugar, with water at the top", () => {
+    expect(estimateGrade(food({ grams: null, fluid_ml: 330, kcal: 139, sugars_g: 35 }))).toBe("e");
+    expect(estimateGrade(food({ grams: null, fluid_ml: 250, kcal: 0 }))).toBe("a");
+  });
+});
+
+describe("itemQuality", () => {
+  it("leaves alcohol out and treats processed meat like a nitrite product", () => {
+    expect(itemQuality(food({ alcohol_units: 2 }))).toBeNull();
+    expect(itemQuality(BACON)!.score).toBeLessThan(25);
+    expect(itemQuality(BROCCOLI)!.band).toBe("great");
+  });
+});
+
+describe("weekQuality", () => {
+  it("splits calories by band, lists the culprits and compares with the week before", () => {
+    const week = weekQuality([BROCCOLI, SPREAD, SPREAD, BACON, food({ name: "Beer", alcohol_units: 2, kcal: 200 })], [SPREAD])!;
+    expect(week.bands.poor).toBeGreaterThan(80);
+    expect(week.bands.great + week.bands.good + week.bands.fair + week.bands.poor).toBeGreaterThanOrEqual(99);
+    expect(week.culprits.map((c) => [c.name, c.times])).toEqual([["Nutella toast", 2], ["Bacon", 1]]);
+    expect(week.good_pct_before).toBe(0);
+    expect(week.scored_pct).toBe(100);
+  });
+
+  it("is null with nothing to score", () => {
+    expect(weekQuality([food({ grams: null })])).toBeNull();
   });
 });

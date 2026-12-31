@@ -532,6 +532,14 @@ export const fr: Messages = {
     protein: "Protéines",
     fibre: "Fibres",
     fruitVeg: "Fruits et légumes",
+    /** Food quality section of the weekly report (2026-12-31). */
+    quality: {
+      title: "Qualité des aliments",
+      greatOrGood: "excellent ou bon",
+      ofCalories: "part des calories des aliments",
+      pullingDown: "Ce qui la fait baisser",
+      partial: (p: number) => `Calculé sur ${p} % de vos calories : le reste n'avait pas de poids à évaluer.`,
+    },
     trainingTile: "Entraînement",
     activeTile: "Énergie active",
     loadTile: "Charge",

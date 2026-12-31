@@ -156,6 +156,18 @@ describe("InsightsPage", () => {
     expect(within(goals).getByText("Next week").parentElement).toHaveTextContent("Next weekWalnutsLess juice");
   });
 
+  it("shows the week's food quality: the split, the foods pulling it down and one swap", async () => {
+    const quality = { bands: { great: 41, good: 25, fair: 20, poor: 14 }, good_pct: 66, scored_pct: 95, good_pct_before: 60, culprits: [{ name: "Nutella toast", times: 3, kcal: 960, band: "poor" as const }, { name: "Bacon", times: 2, kcal: 460, band: "poor" as const }] };
+    serve({ ...ready, insight: { ...ready.insight, stats: { ...STATS, quality }, report: { ...REPORT, quality_tip: "Swap one Nutella toast for ricotta and honey." } } });
+    renderWithProviders(<InsightsPage />);
+    await openLatest();
+    const section = await screen.findByRole("region", { name: "Food quality" });
+    expect(section).toHaveTextContent("66%great or good+6 vs the week before");
+    expect(within(section).getByRole("img", { name: "Great 41%, Good 25%, Fair 20%, Poor 14%" })).toBeInTheDocument();
+    expect(within(section).getByText("Nutella toast").closest("li")).toHaveTextContent("Nutella toast ×3Poor");
+    expect(section).toHaveTextContent("Swap one Nutella toast for ricotta and honey.");
+  });
+
   it("leaves the goals out of a report written before them", async () => {
     const { goals: _goals, ...old } = REPORT;
     serve({ ...ready, insight: { ...ready.insight, report: old } });
@@ -163,6 +175,8 @@ describe("InsightsPage", () => {
     await openLatest();
     expect(await screen.findByText(REPORT.headline)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Your goals" })).toBeNull();
+    // Reports from before quality have no quality numbers: no section.
+    expect(screen.queryByRole("region", { name: "Food quality" })).toBeNull();
   });
 
   it("shows the numbers alone when the coach is off", async () => {
