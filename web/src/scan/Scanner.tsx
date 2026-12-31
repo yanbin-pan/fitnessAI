@@ -85,11 +85,14 @@ function SourceChip({ source }: { source: Product["source"] }) {
 const BAND_TINT: Record<QualityBand, string> = { great: "tint-green", good: "tint-teal", fair: "tint-amber", poor: "tint-rose" };
 const RISK_DOT = { high: "bg-danger", moderate: "bg-watch", low: "bg-muted" } as const;
 
-/** The food quality score (2026-12-31): a small chip by the source; tapping it shows what the number is made of. */
-function QualityChip({ quality, open, onToggle }: { quality: Product["quality"]; open: boolean; onToggle: () => void }) {
+/** The food quality score (2026-12-31, Bin picked the ring): it takes the place of the food icon, like the calorie ring
+ * on Today; tapping it shows what the number is made of. */
+function QualityRing({ quality, open, onToggle }: { quality: Product["quality"]; open: boolean; onToggle: () => void }) {
   const t = useT();
   const q = qualityScore(quality);
   if (!q) return null;
+  const r = 23;
+  const length = 2 * Math.PI * r;
   return (
     <button
       type="button"
@@ -97,12 +100,15 @@ function QualityChip({ quality, open, onToggle }: { quality: Product["quality"];
       aria-controls="quality-details"
       aria-label={t.scan.quality.label(q.score, t.scan.quality.bands[q.band])}
       onClick={onToggle}
-      className={`tap well-tint ${BAND_TINT[q.band]} inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold`}
+      className={`tap raised-sm ${BAND_TINT[q.band]} relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full`}
     >
-      <span className="tabular-nums">{q.score}</span>
-      <span aria-hidden="true">·</span>
-      {t.scan.quality.bands[q.band]}
-      <Icon name="chevron_right" size={12} className={`transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />
+      <svg width="56" height="56" viewBox="0 0 56 56" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="var(--nm-line)" strokeWidth="5" />
+        {q.score > 0 && (
+          <circle cx="28" cy="28" r={r} fill="none" stroke="var(--tint)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(length * q.score) / 100} ${length}`} />
+        )}
+      </svg>
+      <span className="relative text-lg font-bold tabular-nums text-[var(--tint-ink)]">{q.score}</span>
     </button>
   );
 }
@@ -264,6 +270,7 @@ export function Scanner({
     return { key: crypto.randomUUID(), product: current.product, grams: current.grams, quantity };
   };
   const preview = current ? productItem(current.product, current.grams, "") : null;
+  const score = current ? qualityScore(current.product.quality) : null;
   const all = [...basket, ...(current && phase === "found" ? [currentPick()!] : [])];
   const items = all.map((p) => productItem(p.product, p.grams, p.quantity));
   const total = {
@@ -454,16 +461,23 @@ export function Scanner({
               {phase === "found" && current && preview && (
                 <div className={basket.length > 0 ? "mt-4" : ""}>
                   <div className="flex items-center gap-3.5">
-                    <span className="well-tint tint-blue flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl">
-                      <Icon name={current.product.beverage ? "local_bar" : "nutrition"} size={24} />
-                    </span>
+                    {score ? (
+                      <QualityRing quality={current.product.quality} open={qualityOpen} onToggle={() => setQualityOpen((o) => !o)} />
+                    ) : (
+                      <span className="well-tint tint-blue flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl">
+                        <Icon name={current.product.beverage ? "local_bar" : "nutrition"} size={24} />
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block text-lg font-bold leading-tight">{current.product.name}</span>
-                      {current.product.brand && <span className="block text-sm text-muted">{current.product.brand}</span>}
-                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <QualityChip quality={current.product.quality} open={qualityOpen} onToggle={() => setQualityOpen((o) => !o)} />
-                        <SourceChip source={current.product.source} />
-                      </span>
+                      {(current.product.brand || score) && (
+                        <span className="block text-sm text-muted">
+                          {current.product.brand}
+                          {current.product.brand && score && " · "}
+                          {score && <span className={`font-semibold text-[var(--tint-ink)] ${BAND_TINT[score.band]}`}>{t.scan.quality.bands[score.band]}</span>}
+                        </span>
+                      )}
+                      <span className="mt-1 block"><SourceChip source={current.product.source} /></span>
                     </span>
                   </div>
                   {qualityOpen && <QualityDetails quality={current.product.quality} />}
