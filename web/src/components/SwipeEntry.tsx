@@ -9,6 +9,7 @@ import { storeDay } from "../queries.ts";
 import { flyToToday, setOpenCard, showNewCards, showRepeated, swipeLearned, takeSwipeHint, useOpenCard } from "../repeat.ts";
 import { addDays } from "../shared.ts";
 import type { DeleteResult, EntriesResult, Entry } from "../shared.ts";
+import { mergeDragActive } from "./BadgeMerge.tsx";
 
 /** How far a swipe right must go to log the meal again on release, and how far the card can be pulled at most. */
 const REPEAT_AT = 84;
@@ -184,6 +185,13 @@ export function SwipeEntry({ entry, viewDate, today, children }: { entry: Entry;
           onPointerMove={(e) => {
             const d = drag.current;
             if (!d) return;
+            // Held until it lifted to merge (2026-12-31): the merge drag has the finger now, not the swipe.
+            if (mergeDragActive()) {
+              drag.current = null;
+              setDragging(false);
+              if (d.moved) settle(d.from);
+              return;
+            }
             const dx = e.clientX - d.x;
             const dy = e.clientY - d.y;
             if (d.horizontal === null && Math.abs(dx) + Math.abs(dy) > 8) {

@@ -7,6 +7,7 @@ import { chatOpen } from "../shared.ts";
 import type { ChatMessage, CompanionId, CompanionStatus, DayView, Entry, SeenTip } from "../shared.ts";
 import { CompanionAvatar, useHoldHint } from "./CompanionButton.tsx";
 import { COMPANION_NAMES, DEFAULT_COMPANION } from "../shared.ts";
+import { CardMergeProvider } from "./CardMerge.tsx";
 import { EntryCard } from "./EntryCard.tsx";
 import { GlucoseProvider, ReplyReadings } from "./GlucoseChips.tsx";
 import { Markdown } from "./Markdown.tsx";
@@ -303,6 +304,8 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
   }
   return (
     <GlucoseProvider view={view}>
+      {/* Hold a card and drop it on another of the day to merge them (2026-12-31). */}
+      <CardMergeProvider entries={view.entries}>
       <ol className="flex flex-col gap-3 px-4 py-4">
         {hello && (
           <li>
@@ -331,6 +334,7 @@ export function Feed({ view, logOnly, onRetry, onEdit, onUndo, retrying, greetin
           ),
         )}
       </ol>
+      </CardMergeProvider>
       {note}
     </GlucoseProvider>
   );

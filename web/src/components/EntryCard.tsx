@@ -6,6 +6,7 @@ import { FrequentStar } from "./FrequentStar.tsx";
 import { MealChip } from "./GlucoseChips.tsx";
 import { SportBadge } from "./SportBadge.tsx";
 import { SwipeEntry } from "./SwipeEntry.tsx";
+import { useCardMerge } from "./CardMerge.tsx";
 
 /**
  * One logged entry: what, when, its calories and macros, where it came from, and every assumption made. With `swipe` (the
@@ -18,6 +19,10 @@ export function EntryCard({ entry, onEdit, onUndo, swipe }: {
   swipe?: { viewDate: string; today: string };
 }) {
   const t = useT();
+  const merging = useCardMerge();
+  // Held and dropped on another card of the day on screen, it merges into it (2026-12-31); a back-dated card can't.
+  const mergeable = merging !== null && onEdit !== undefined && swipe !== undefined && entry.date === swipe.viewDate;
+  const look = mergeable ? merging.look(entry.id) : null;
   const eaten = entry.foods.reduce((sum, f) => sum + f.kcal, 0);
   const burned = entry.exercises.reduce((sum, x) => sum + x.kcal, 0);
   // Items joined with a plus (2026-11-03 design review): with commas, "Chicken Caesar salad, Sourdough" read as one dish.
@@ -93,7 +98,27 @@ export function EntryCard({ entry, onEdit, onUndo, swipe }: {
   );
   // The star and undo buttons sit beside the card's own button, not inside it: a button can't hold another.
   const card = (
-    <div className="relative bg-base rounded-2xl">
+    <div
+      {...(mergeable ? merging.bind(entry.id, true) : {})}
+      onClickCapture={(event) => {
+        // The click that ends a merge drag is not a tap on the card.
+        if (mergeable && merging.swallow()) {
+          event.stopPropagation();
+          event.preventDefault();
+        }
+      }}
+      className={`relative rounded-2xl bg-base ${mergeable ? "select-none [-webkit-touch-callout:none]" : ""} ${look?.popped ? "merge-pop" : ""}`}
+      style={
+        look
+          ? {
+              opacity: look.lifted ? 0.35 : 1,
+              transform: look.target ? "scale(1.03)" : undefined,
+              boxShadow: look.target ? "0 0 0 3px color-mix(in srgb, var(--nm-accent) 55%, transparent)" : undefined,
+              transition: "transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease, opacity 150ms ease",
+            }
+          : undefined
+      }
+    >
       {onEdit ? (
         <button type="button" className="tap raised block w-full rounded-2xl p-3 text-left" onClick={() => onEdit(entry)}>
           {body}
@@ -114,6 +139,8 @@ export function EntryCard({ entry, onEdit, onUndo, swipe }: {
       <FrequentStar entry={entry} />
     </div>
   );
+  // Folded into another card: hidden while the server merges, so it doesn't jump back before the answer.
+  if (look?.folding) return null;
   if (!swipe || !onEdit) return card;
   return (
     <SwipeEntry entry={entry} viewDate={swipe.viewDate} today={swipe.today}>
