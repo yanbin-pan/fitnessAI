@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render as rtlRender, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { en } from "../i18n/index.tsx";
 import type { ChatMessage, SeenTip } from "../shared.ts";
 import { useDraft } from "./drafts.ts";
 import { dayView, entry, exerciseItem, foodItem, message } from "../test/fixtures.ts";
+import { HOLD_MS, SETTLE_MS } from "./BadgeMerge.tsx";
 import { Feed, buildFeed, newestCoachRow } from "./Feed.tsx";
 import type { FeedItem } from "./Feed.tsx";
 
@@ -264,5 +265,48 @@ describe("blood sugar on the feed", () => {
   it("shows no chips while blood sugar features are off", () => {
     render(<Feed view={dayView({ entries: [entry({ foods: [pasta] })] })} logOnly={false} onRetry={vi.fn()} />);
     expect(screen.queryByText(en.glucose.chipAlone)).not.toBeInTheDocument();
+  });
+});
+
+describe("merging cards by hand", () => {
+  it("merges a card held and dropped on another card of the day, and offers Undo", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pasta = entry({ id: "e1", logged_at: "2026-10-03T12:00:00.000Z", source: "barcode", foods: [foodItem({ id: "f1", name: "Pasta" })] });
+      const sauce = entry({ id: "e2", logged_at: "2026-10-03T12:01:00.000Z", source: "barcode", foods: [foodItem({ id: "f2", name: "Tomato sauce" })] });
+      const calls: string[] = [];
+      vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${url} ${init?.body ?? ""}`);
+        const body = String(url).endsWith("/api/entries/merge")
+          ? { entry: { ...pasta, foods: [...pasta.foods, ...sauce.foods] }, day: dayView({ entries: [{ ...pasta, foods: [...pasta.foods, ...sauce.foods] }] }) }
+          : String(url).includes("/unmerge") ? { day: dayView({ entries: [pasta, sauce] }) } : { items: [], suggestions: [] };
+        return Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+      }));
+      render(<Feed view={dayView({ entries: [pasta, sauce] })} logOnly onRetry={() => {}} onEdit={() => {}} />);
+      const held = screen.getByText("Tomato sauce").closest("button")!.parentElement!;
+      act(() => {
+        held.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(HOLD_MS + 10);
+      });
+      act(() => {
+        // jsdom lays everything out at 0,0, so the finger is over the other card.
+        document.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 0, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(SETTLE_MS + 10);
+      });
+      await waitFor(() => expect(calls.some((c) => c.startsWith("POST /api/entries/merge"))).toBe(true));
+      expect(calls.find((c) => c.startsWith("POST /api/entries/merge"))).toContain('{"ids":["e2","e1"]}');
+      const undo = await screen.findByRole("button", { name: "Undo" });
+      await act(async () => {
+        undo.click();
+      });
+      await waitFor(() => expect(calls.some((c) => c.includes("/api/entries/e1/unmerge"))).toBe(true));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
