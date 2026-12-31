@@ -4,6 +4,7 @@ import type { AlcoholWeek } from "./alcohol.ts";
 import type { Activity, BodyGoal, Drink, ExerciseCategory, EntrySource, FoodGroup, FrequentSlot, Muscle, MuscleRole } from "./vocab.ts";
 import type { CompanionStatus } from "./companions.ts";
 import type { NutrientSignals } from "./nutrients.ts";
+import type { QualityWeek } from "./quality.ts";
 import type { ExerciseItemInput, FoodItemInput, MicroAmount, Place, Profile } from "./schemas.ts";
 import type { Reaction } from "./reactions.ts";
 
@@ -309,6 +310,8 @@ export interface InsightReport {
   training: { summary: string; findings: InsightFinding[] };
   recovery: { status: RecoveryStatus; detail: string };
   focus: string[];
+  /** One swap for the food pulling quality down most (2026-12-31); missing from earlier reports, empty when none. */
+  quality_tip?: string;
 }
 
 /** One nutrient's daily average against its target, over the days with food logged. */
@@ -348,6 +351,8 @@ export interface InsightStats {
   };
   /** The same calm signals as the day view, over the four weeks. */
   signals: NutrientSignals;
+  /** Food quality (2026-12-31): missing from reports written before; null when nothing could be scored. */
+  quality?: QualityWeek | null;
 }
 
 /** One week's averages, worked out from the log (2026-11-01 insights history design): what Trends plots and what each

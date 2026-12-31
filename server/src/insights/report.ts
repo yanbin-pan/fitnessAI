@@ -40,6 +40,7 @@ export const InsightReportSchema = z.strictObject({
     detail: z.string().describe("Two sentences: what the training load and fuelling suggest about rest this week"),
   }),
   focus: z.array(z.string()).describe("One to three concrete things to do this week, each one short sentence"),
+  quality_tip: z.string().describe("One short sentence: one realistic swap for the first food in quality.culprits, naming a better everyday food they would enjoy; empty when there are no culprits"),
 });
 
 /** The schema as structured outputs takes it: plain JSON Schema with every object closed. */
@@ -61,6 +62,9 @@ Nutrition
 - Food groups are average portions a day. Five a day: vegetables, fruit and legumes together (legumes count once). Oily fish: about one portion a week (0.14 a day). Red and processed meat together: at most about one portion a day. Fewer ultra-processed foods, fried foods and sugary drinks is better.
 - signals are calm words for the week's fats, sugar, salt and estimated vitamins and minerals: "low", "ok" or "high" against everyday reference intakes (for saturated fat, sugars and salt, "low" is good). Vitamin and mineral amounts are rough estimates from the log: mention only a clear gap, gently, with foods that would help, and never give a number for them. Vitamin D comes mostly from sunlight, so a low reading from food alone is common.
 - For every gap, name two to four specific everyday foods that would close it, suited to what they already eat and to their goal.
+
+Food quality
+- quality in Numbers is worked out in code: the share of the week's food calories that scored great, good, fair or poor (a Nutri-Score style grade, lowered for ultra-processed, fried and processed meat), good_pct (great and good together) against good_pct_before, and culprits: the poor (then fair) foods with the most calories. The app shows these numbers itself; in quality_tip, suggest one swap for the first culprit, in a friendly tone and without judging the food or the person. Never call a food "bad".
 
 Training
 - General guidance: 150 minutes of moderate or 75 of vigorous activity a week, and strength training on at least two days. For muscle growth, about 10 to 20 sets per muscle a week; point out clear imbalances (much chest and little back, no legs).

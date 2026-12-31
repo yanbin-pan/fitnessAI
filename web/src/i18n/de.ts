@@ -530,6 +530,14 @@ export const de: Messages = {
     protein: "Eiweiß",
     fibre: "Ballaststoffe",
     fruitVeg: "Obst und Gemüse",
+    /** Food quality section of the weekly report (2026-12-31). */
+    quality: {
+      title: "Lebensmittelqualität",
+      greatOrGood: "sehr gut oder gut",
+      ofCalories: "Anteil der Kalorien aus Essen",
+      pullingDown: "Was sie senkt",
+      partial: (p: number) => `Berechnet aus ${p} % deiner Kalorien aus Essen: Für den Rest fehlte das Gewicht.`,
+    },
     trainingTile: "Training",
     activeTile: "Aktive Energie",
     loadTile: "Belastung",

@@ -95,3 +95,117 @@ export function parseQuality(p: { nutriscore_grade?: unknown; nova_group?: unkno
   };
   return quality.nutriscore || quality.nova || additives.length > 0 || organic ? quality : null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Every logged food (2026-12-31, weekly report): most foods have no barcode, so their grade is worked out here from
+// what the log already holds, the way Nutri-Score (2023 rules) does it per 100 g, and the coach's food groups stand in
+// for the processing level and additives. Same bands as the scan ring, so "Poor" means the same thing everywhere.
+
+/** What itemQuality needs of a logged food. */
+export interface QualityItem {
+  name: string;
+  grams: number | null;
+  fluid_ml: number;
+  kcal: number;
+  protein_g: number;
+  fibre_g: number;
+  saturated_fat_g: number;
+  sugars_g: number;
+  salt_g: number;
+  alcohol_units: number;
+  groups: { group: string; portions: number }[];
+}
+
+const steps = (value: number, thresholds: number[]) => thresholds.filter((t) => value > t).length;
+const SUGAR_STEPS = [3.4, 6.8, 10, 14, 17, 20, 24, 27, 31, 34, 37, 41, 44, 48, 51];
+const SAT_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const SALT_STEPS = Array.from({ length: 20 }, (_, i) => Math.round((i + 1) * 0.2 * 10) / 10);
+const PROTEIN_STEPS = [2.4, 4.8, 7.2, 9.6, 12, 14, 17];
+const FIBRE_STEPS = [3, 4.1, 5.2, 6.3, 7.4];
+/** One portion of fruit, vegetables or legumes, as the coach counts them. */
+const PORTION_G = 80;
+
+/** A Nutri-Score style grade from a food's nutrients; null when its weight is unknown. */
+export function estimateGrade(item: QualityItem): ProductQuality["nutriscore"] {
+  const portions = (g: string) => item.groups.find((x) => x.group === g)?.portions ?? 0;
+  const drink = item.grams === null && item.fluid_ml > 0;
+  const amount = drink ? item.fluid_ml : item.grams;
+  if (!amount || amount <= 0) return null;
+  const per = (v: number) => (v * 100) / amount;
+  if (drink) {
+    // Drinks: water, tea and coffee are the best; then by sugar, as the beverage rules weigh it most.
+    const sugars = per(item.sugars_g);
+    if (per(item.kcal) < 2) return "a";
+    return sugars >= 8 ? "e" : sugars >= 4.5 ? "d" : sugars >= 1.5 ? "c" : "b";
+  }
+  const kj = per(item.kcal) * 4.184;
+  const negative = Math.min(10, Math.floor(kj / 335)) + steps(per(item.sugars_g), SUGAR_STEPS) + steps(per(item.saturated_fat_g), SAT_STEPS) + steps(per(item.salt_g), SALT_STEPS);
+  const fv = Math.min(100, ((portions("vegetables") + portions("fruit") + portions("legumes")) * PORTION_G * 100) / amount);
+  const fvPoints = fv > 80 ? 5 : fv > 60 ? 2 : fv > 40 ? 1 : 0;
+  const protein = negative >= 11 && fvPoints < 5 ? 0 : steps(per(item.protein_g), PROTEIN_STEPS);
+  const total = negative - protein - steps(per(item.fibre_g), FIBRE_STEPS) - fvPoints;
+  return total <= 0 ? "a" : total <= 2 ? "b" : total <= 10 ? "c" : total <= 18 ? "d" : "e";
+}
+
+/** A logged food's score; null for alcohol (counted on its own) and foods without a weight. */
+export function itemQuality(item: QualityItem): QualityScore | null {
+  if (item.alcohol_units > 0) return null;
+  const has = (g: string) => item.groups.some((x) => x.group === g);
+  // Processed meat stands in for the nitrites it usually carries; ultra-processed and fried for the processing level.
+  return qualityScore({
+    nutriscore: estimateGrade(item),
+    nova: has("ultra_processed") ? 4 : has("fried_food") || has("processed_meat") ? 3 : null,
+    additives: has("processed_meat") ? ["e250"] : [],
+    organic: false,
+  });
+}
+
+/** A week's food quality: the share of scored calories in each band and the foods pulling it down. */
+export interface QualityWeek {
+  /** Whole percentages of the scored calories. */
+  bands: Record<QualityBand, number>;
+  /** Great and good together. */
+  good_pct: number;
+  /** The share of the week's food calories that could be scored, in %. */
+  scored_pct: number;
+  /** Poor foods by calories, then fair ones if there are fewer than three poor; at most three. */
+  culprits: { name: string; times: number; kcal: number; band: QualityBand }[];
+  /** The same good_pct for the 7 days before; null when nothing was scored then. */
+  good_pct_before: number | null;
+}
+
+/** Null when nothing in the week could be scored. */
+export function weekQuality(foods: QualityItem[], before: QualityItem[] | null = null): QualityWeek | null {
+  const kcal: Record<QualityBand, number> = { great: 0, good: 0, fair: 0, poor: 0 };
+  let all = 0;
+  const byName = new Map<string, { name: string; times: number; kcal: number; band: QualityBand; score: number }>();
+  for (const food of foods) {
+    if (food.alcohol_units > 0) continue;
+    all += food.kcal;
+    const q = itemQuality(food);
+    if (!q) continue;
+    kcal[q.band] += food.kcal;
+    if (q.band === "poor" || q.band === "fair") {
+      const key = food.name.trim().toLocaleLowerCase();
+      const seen = byName.get(key) ?? { name: food.name.trim(), times: 0, kcal: 0, band: q.band, score: q.score };
+      seen.times += 1;
+      seen.kcal += food.kcal;
+      if (q.score < seen.score) Object.assign(seen, { band: q.band, score: q.score });
+      byName.set(key, seen);
+    }
+  }
+  const scored = kcal.great + kcal.good + kcal.fair + kcal.poor;
+  if (scored <= 0) return null;
+  const pct = (v: number) => Math.round((v * 100) / scored);
+  const bands = { great: pct(kcal.great), good: pct(kcal.good), fair: pct(kcal.fair), poor: pct(kcal.poor) };
+  const rank = (band: QualityBand) => [...byName.values()].filter((f) => f.band === band).sort((a, b) => b.kcal - a.kcal);
+  const culprits = [...rank("poor"), ...rank("fair")].slice(0, 3).map(({ name, times, kcal: k, band }) => ({ name, times, kcal: Math.round(k), band }));
+  const previous = before ? weekQuality(before) : null;
+  return {
+    bands,
+    good_pct: Math.round(((kcal.great + kcal.good) * 100) / scored),
+    scored_pct: all > 0 ? Math.round((scored * 100) / all) : 0,
+    culprits,
+    good_pct_before: previous ? previous.good_pct : null,
+  };
+}

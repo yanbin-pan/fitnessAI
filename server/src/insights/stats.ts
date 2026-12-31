@@ -4,7 +4,7 @@ import { entries } from "../db/schema.ts";
 import type { Sql } from "../db/types.ts";
 import { signalDays } from "../days/signals.ts";
 import { listEntriesBetween } from "../log/entries.ts";
-import { INSIGHTS_LOAD_DAYS, INSIGHTS_WINDOW_DAYS, SATURATED_FAT_MAX_G, addDays, daysBetween, nutrientSignals } from "../shared.ts";
+import { INSIGHTS_LOAD_DAYS, INSIGHTS_WINDOW_DAYS, SATURATED_FAT_MAX_G, addDays, daysBetween, nutrientSignals, weekQuality } from "../shared.ts";
 import type { Activity, Entry, FoodGroup, InsightStats, Muscle, NutrientStat, Profile, WeekPoint } from "../shared.ts";
 
 // The numbers behind the weekly insights (2026-10-06 design §3.2). Worked out here, exactly, so the analysis is written
@@ -102,6 +102,9 @@ export function computeStats(sql: Sql, profile: Profile, periodEnd: string, nowI
           0,
         );
   const loadWeeks = INSIGHTS_LOAD_DAYS / 7;
+  // Food quality (2026-12-31): this week's split, with the week before for "vs last week" (skipped for Trends too).
+  const foodsOf = (rows: Entry[]) => rows.flatMap((entry) => entry.foods);
+  const before = options.load === false ? null : foodsOf(listEntriesBetween(sql, addDays(periodStart, -7), addDays(periodStart, -1)).map((row) => row.entry));
 
   return {
     period_start: periodStart,
@@ -136,6 +139,7 @@ export function computeStats(sql: Sql, profile: Profile, periodEnd: string, nowI
       dates: trainingDates,
     },
     signals: nutrientSignals(signalDays(list), profile.sex),
+    quality: weekQuality(foodsOf(list), before),
   };
 }
 
