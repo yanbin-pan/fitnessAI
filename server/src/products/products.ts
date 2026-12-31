@@ -6,7 +6,7 @@ import { strictJsonSchema } from "../coach/tools.ts";
 import { callsOn, recordRun } from "../coach/usage.ts";
 import { products } from "../db/schema.ts";
 import type { Sql } from "../db/types.ts";
-import type { Drink, Language, Product, ProductNutrients } from "../shared.ts";
+import type { Drink, Language, Product, ProductNutrients, ProductQuality } from "../shared.ts";
 import type { FoundProduct, ProductLookup } from "./off.ts";
 
 // Products by barcode (2026-12-07 barcode design): the cache, then Open Food Facts, and a name in the app's language.
@@ -38,10 +38,13 @@ function cached(db: Sql, barcode: string): Row | undefined {
   return db.select().from(products).where(eq(products.barcode, barcode)).get();
 }
 
+/** Stored when the lookup said nothing about quality, so the row isn't taken for one cached before quality existed. */
+const NO_QUALITY: ProductQuality = { nutriscore: null, nova: null, additives: [], organic: false };
+
 function store(db: Sql, barcode: string, found: FoundProduct | null, nowIso: string, source: "off" | "label" = "off"): void {
   const row = found
-    ? { barcode, found: true, names: found.names, brand: found.brand, unit: found.unit, serving_g: found.serving_g, pack_g: found.pack_g, beverage: found.beverage, drink: found.drink, per_100: found.per_100, source, fetched_at: nowIso }
-    : { barcode, found: false, names: {}, brand: "", unit: "g", serving_g: null, pack_g: null, beverage: false, drink: null, per_100: {}, source: "off", fetched_at: nowIso };
+    ? { barcode, found: true, names: found.names, brand: found.brand, unit: found.unit, serving_g: found.serving_g, pack_g: found.pack_g, beverage: found.beverage, drink: found.drink, per_100: found.per_100, quality: found.quality ?? NO_QUALITY, source, fetched_at: nowIso }
+    : { barcode, found: false, names: {}, brand: "", unit: "g", serving_g: null, pack_g: null, beverage: false, drink: null, per_100: {}, quality: NO_QUALITY, source: "off", fetched_at: nowIso };
   db.insert(products).values(row).onConflictDoUpdate({ target: products.barcode, set: row }).run();
 }
 
@@ -57,6 +60,7 @@ function view(row: Row, name: string): Product {
     drink: row.drink as Drink | null,
     per_100: row.per_100 as ProductNutrients,
     source: row.source === "label" ? "label" : "off",
+    quality: row.source === "label" ? null : ((row.quality as ProductQuality | null) ?? null),
   };
 }
 
@@ -101,7 +105,7 @@ export async function findProduct(deps: ProductDeps, barcode: string): Promise<P
   const nowMs = deps.now.getTime();
   let row = cached(deps.db, barcode);
   // A label read from the person's own photo is kept as it is: it is what they actually buy.
-  const fresh = row && (row.source === "label" || nowMs - Date.parse(row.fetched_at) < (row.found ? FOUND_FOR_MS : MISSING_FOR_MS));
+  const fresh = row && (row.source === "label" || nowMs - Date.parse(row.fetched_at) < (row.found ? FOUND_FOR_MS : MISSING_FOR_MS)) && !(row.found && row.source === "off" && row.quality === null);
   if (!fresh) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);

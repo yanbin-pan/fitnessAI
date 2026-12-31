@@ -266,6 +266,19 @@ export const en = {
   },
   scan: {
     fromLabel: "From your label",
+    /** Food quality score on the scan sheet (2026-12-31). */
+    quality: {
+      label: (score: number, band: string) => `Quality score ${score} out of 100, ${band}. Show details`,
+      bands: { great: "Great", good: "Good", fair: "Fair", poor: "Poor" },
+      nutrition: "Nutrition",
+      processing: "Processing",
+      nova: ["Unprocessed", "Culinary ingredient", "Processed", "Ultra-processed"] as [string, string, string, string],
+      additives: "Additives",
+      none: "None",
+      organic: "Organic",
+      risk: { high: "Higher risk", moderate: "Some concern", low: "Low concern" },
+      capped: "A higher-risk additive keeps the score below 50.",
+    },
     open: "Scan a barcode",
     close: "Close scanner",
     hint: "Point at the barcode",

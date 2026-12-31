@@ -240,6 +240,19 @@ export const zh: Messages = {
   },
   scan: {
     fromLabel: "来自你的标签",
+    /** Food quality score on the scan sheet (2026-12-31). */
+    quality: {
+      label: (score: number, band: string) => `质量评分 ${score}/100，${band}。显示详情`,
+      bands: { great: "很好", good: "良好", fair: "一般", poor: "较差" },
+      nutrition: "营养",
+      processing: "加工程度",
+      nova: ["未加工", "烹饪原料", "加工食品", "超加工食品"] as [string, string, string, string],
+      additives: "添加剂",
+      none: "无",
+      organic: "有机",
+      risk: { high: "较高风险", moderate: "需留意", low: "低关注" },
+      capped: "含较高风险添加剂时，评分不超过 50。",
+    },
     open: "扫描条形码",
     close: "关闭扫描",
     hint: "对准条形码",

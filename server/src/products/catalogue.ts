@@ -17,7 +17,8 @@ const EXPORT_URL = "https://static.openfoodfacts.org/data/en.openfoodfacts.org.p
 const USER_AGENT = "Zabaione/1.0 (https://zabaione.app)";
 /** Rebuilt once it is a month old. */
 export const CATALOGUE_MAX_AGE_MS = 30 * 24 * 3600_000;
-const FILE = "off-italy.sqlite";
+// v2 (2026-12-31) keeps the quality fields; the name change makes every Pi build a fresh copy.
+const FILE = "off-italy-v2.sqlite";
 
 /** A product found by name: what the coach's item is checked against. */
 export interface CatalogueMatch {
@@ -92,6 +93,10 @@ function productRecord(row: Record<string, string>): Record<string, unknown> {
     serving_quantity_unit: "",
     categories_tags: (row.categories_tags ?? "").split(",").filter(Boolean),
     nutriments,
+    nutriscore_grade: row.nutriscore_grade,
+    nova_group: row.nova_group,
+    additives_tags: row.additives_tags,
+    labels_tags: row.labels_tags,
   };
 }
 
@@ -200,6 +205,8 @@ export function createCatalogue(dataDir: string, options: CatalogueOptions = {})
   const now = options.now ?? (() => new Date());
   let db: Database.Database | null = null;
   let building: Promise<void> | null = null;
+  // The copy before quality fields: dropped so the Pi doesn't keep two.
+  fs.rmSync(path.join(dir, "off-italy.sqlite"), { force: true });
 
   const open = () => {
     db?.close();

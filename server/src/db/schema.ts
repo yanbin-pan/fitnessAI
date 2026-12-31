@@ -333,6 +333,8 @@ export const products = sqliteTable("products", {
   beverage: integer({ mode: "boolean" }).notNull(),
   drink: text(),
   per_100: text({ mode: "json" }).$type<unknown>().notNull(),
+  /** Food quality facts (2026-12-31); null on rows cached before then, which are looked up again. */
+  quality: text({ mode: "json" }).$type<unknown>(),
   source: text().notNull(),
   fetched_at: text().notNull(),
 });

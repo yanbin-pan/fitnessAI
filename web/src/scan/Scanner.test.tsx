@@ -11,8 +11,9 @@ import { portionsOf } from "./Scanner.tsx";
 const YOGHURT: Product = {
   barcode: "5201054017325", name: "Greek yoghurt 0%", brand: "Fage", unit: "g", serving_g: 170, pack_g: 170, beverage: false, drink: null, source: "off",
   per_100: { kcal: 54, protein_g: 10.3, carbs_g: 3.5, fat_g: 0, fibre_g: 0, saturated_fat_g: 0, sugars_g: 3.3, added_sugars_g: null, salt_g: 0.11, alcohol_pct: 0, micros: [] },
+  quality: { nutriscore: "a", nova: 1, additives: [], organic: false },
 };
-const GRANOLA: Product = { ...YOGHURT, barcode: "5010029000016", name: "Crunchy oat granola", brand: "Jordans", serving_g: 40, pack_g: 750, per_100: { ...YOGHURT.per_100, kcal: 455, protein_g: 9, carbs_g: 68, fat_g: 15, fibre_g: 8 } };
+const GRANOLA: Product = { ...YOGHURT, quality: null, barcode: "5010029000016", name: "Crunchy oat granola", brand: "Jordans", serving_g: 40, pack_g: 750, per_100: { ...YOGHURT.per_100, kcal: 455, protein_g: 9, carbs_g: 68, fat_g: 15, fibre_g: 8 } };
 
 describe("portionsOf", () => {
   it("offers the serving, half and whole pack and 100 g, without repeats", () => {
@@ -47,10 +48,17 @@ describe("Composer: barcode scanning", () => {
     expect(await screen.findByText("Greek yoghurt 0%")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "1 serving (170 g)" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("92")).toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: /Quality score 96 out of 100, Great/ });
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Nutri-Score A")).toBeInTheDocument();
+    expect(screen.getByText("Unprocessed")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Scan another" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Barcode number" }), GRANOLA.barcode);
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
     expect(await screen.findByText("Crunchy oat granola")).toBeInTheDocument();
+    // No Nutri-Score, no number: the chip stays away.
+    expect(screen.queryByRole("button", { name: /Quality score/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Log all (2)" }));
     expect(await screen.findByText("Logged 2 items")).toBeInTheDocument();
     const [url, init] = fetch.mock.calls.at(-1)!;

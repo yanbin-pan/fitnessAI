@@ -9,8 +9,8 @@ import { useT } from "../i18n/index.tsx";
 import type { Messages } from "../i18n/index.tsx";
 import { Icon } from "../icons/Icon.tsx";
 import { storeDay } from "../queries.ts";
-import { BARCODE, productItem } from "../shared.ts";
-import type { Entry, EntryResult, Product } from "../shared.ts";
+import { BARCODE, productItem, qualityScore } from "../shared.ts";
+import type { Entry, EntryResult, Product, QualityBand } from "../shared.ts";
 import { getDecoder } from "./decoder.ts";
 
 // Barcode scanning (2026-12-07 design canvas): a dark viewfinder; a scan opens a sheet with the product and its portions;
@@ -82,6 +82,66 @@ function SourceChip({ source }: { source: Product["source"] }) {
   );
 }
 
+const BAND_TINT: Record<QualityBand, string> = { great: "tint-green", good: "tint-teal", fair: "tint-amber", poor: "tint-rose" };
+const RISK_DOT = { high: "bg-danger", moderate: "bg-watch", low: "bg-muted" } as const;
+
+/** The food quality score (2026-12-31): a small chip by the source; tapping it shows what the number is made of. */
+function QualityChip({ quality, open, onToggle }: { quality: Product["quality"]; open: boolean; onToggle: () => void }) {
+  const t = useT();
+  const q = qualityScore(quality);
+  if (!q) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls="quality-details"
+      aria-label={t.scan.quality.label(q.score, t.scan.quality.bands[q.band])}
+      onClick={onToggle}
+      className={`tap well-tint ${BAND_TINT[q.band]} inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold`}
+    >
+      <span className="tabular-nums">{q.score}</span>
+      <span aria-hidden="true">·</span>
+      {t.scan.quality.bands[q.band]}
+      <Icon name="chevron_right" size={12} className={`transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />
+    </button>
+  );
+}
+
+function QualityDetails({ quality }: { quality: Product["quality"] }) {
+  const t = useT();
+  const q = qualityScore(quality);
+  if (!q || !quality) return null;
+  const tq = t.scan.quality;
+  const rows: [string, string][] = [[tq.nutrition, `Nutri-Score ${quality.nutriscore!.toUpperCase()}`]];
+  if (quality.nova) rows.push([tq.processing, tq.nova[quality.nova - 1]]);
+  if (quality.organic) rows.push([tq.organic, "✓"]);
+  return (
+    <div id="quality-details" className="pressed mt-3 rounded-2xl px-4 py-3 text-sm">
+      <dl className="flex flex-col gap-1.5">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-3">
+            <dt className="text-muted">{k}</dt>
+            <dd className="text-right font-medium">{v}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3">
+          <dt className="text-muted">{tq.additives}</dt>
+          <dd className="flex flex-wrap justify-end gap-x-2.5 gap-y-1 text-right font-medium">
+            {q.flagged.length === 0 ? tq.none : q.flagged.map((f) => (
+              <span key={f.code} className="inline-flex items-center gap-1" title={tq.risk[f.risk]}>
+                <span className={`h-1.5 w-1.5 rounded-full ${RISK_DOT[f.risk]}`} aria-hidden="true" />
+                {f.code.toUpperCase()}
+                <span className="sr-only">({tq.risk[f.risk]})</span>
+              </span>
+            ))}
+          </dd>
+        </div>
+      </dl>
+      {q.flagged.some((f) => f.risk === "high") && <p className="mt-2 text-xs text-muted">{tq.capped}</p>}
+    </div>
+  );
+}
+
 export function Scanner({
   date, onClose, onLogged, onSnapLabel, onDescribe,
 }: {
@@ -104,6 +164,7 @@ export function Scanner({
   const [code, setCode] = useState<string | null>(null);
   const [current, setCurrent] = useState<{ product: Product; portion: string; grams: number } | null>(null);
   const [basket, setBasket] = useState<Picked[]>([]);
+  const [qualityOpen, setQualityOpen] = useState(false);
   // The entry id belongs to this scanner's basket, so logging again after a lost reply stores it once.
   const entryId = useRef(crypto.randomUUID());
 
@@ -181,6 +242,7 @@ export function Scanner({
       const product = await api<Product>(`/api/products/${barcode}`);
       const portion = defaultPortion(portionsOf(product, t));
       setCurrent({ product, portion: portion.key, grams: portion.grams });
+      setQualityOpen(false);
       setPhase("found");
     } catch (error) {
       setPhase(error instanceof ApiError && error.status === 404 ? "missing" : "unavailable");
@@ -398,9 +460,13 @@ export function Scanner({
                     <span className="min-w-0 flex-1">
                       <span className="block text-lg font-bold leading-tight">{current.product.name}</span>
                       {current.product.brand && <span className="block text-sm text-muted">{current.product.brand}</span>}
-                      <span className="mt-1 block"><SourceChip source={current.product.source} /></span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <QualityChip quality={current.product.quality} open={qualityOpen} onToggle={() => setQualityOpen((o) => !o)} />
+                        <SourceChip source={current.product.source} />
+                      </span>
                     </span>
                   </div>
+                  {qualityOpen && <QualityDetails quality={current.product.quality} />}
                   <p className="mt-5 mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">{t.scan.portion}</p>
                   <div role="radiogroup" aria-label={t.scan.portion} className="flex flex-wrap gap-2.5">
                     {portions.map((p) => {

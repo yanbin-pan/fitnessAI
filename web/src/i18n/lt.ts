@@ -240,6 +240,19 @@ export const lt: Messages = {
   },
   scan: {
     fromLabel: "Iš jūsų etiketės",
+    /** Food quality score on the scan sheet (2026-12-31). */
+    quality: {
+      label: (score: number, band: string) => `Kokybės balas ${score} iš 100, ${band}. Rodyti išsamiau`,
+      bands: { great: "Puiku", good: "Gerai", fair: "Vidutiniškai", poor: "Prastai" },
+      nutrition: "Maistingumas",
+      processing: "Perdirbimas",
+      nova: ["Neperdirbtas", "Kulinarinis ingredientas", "Perdirbtas", "Itin perdirbtas"] as [string, string, string, string],
+      additives: "Priedai",
+      none: "Nėra",
+      organic: "Ekologiškas",
+      risk: { high: "Didesnė rizika", moderate: "Kelia abejonių", low: "Maža rizika" },
+      capped: "Didesnės rizikos priedas balą laiko žemiau 50.",
+    },
     open: "Nuskaityti brūkšninį kodą",
     close: "Uždaryti skaitytuvą",
     hint: "Nukreipkite į brūkšninį kodą",
