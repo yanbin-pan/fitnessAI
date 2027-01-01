@@ -5,10 +5,30 @@ import { Icon } from "../icons/Icon.tsx";
 import { slotOf } from "../shared.ts";
 import type { Entry, FrequentItem } from "../shared.ts";
 import { toExerciseInput, toFoodInput } from "./EntryEditor.tsx";
+import { actionFailure } from "./SwipeEntry.tsx";
 import { useFrequent } from "./FrequentSheet.tsx";
 
-/** What an entry holds, its items by name: a saved item's name. */
+/** What an entry holds, its items by name. */
 const entryNames = (entry: Entry) => [...entry.foods.map((f) => f.name), ...entry.exercises.map((x) => x.name)].join(", ");
+
+/** The longest name a frequent item takes (FrequentInput). */
+const MAX_NAME = 100;
+
+/**
+ * A saved item's name: its items by name, shortened to fit. A merged card (2026-12-31) can hold several long product
+ * names from barcode scans, which together ran past the limit, and the save was refused: "a, b + 2 more" instead.
+ */
+export function frequentName(entry: Entry): string {
+  const names = [...entry.foods.map((f) => f.name.trim()), ...entry.exercises.map((x) => x.name.trim())];
+  for (let shown = names.length; shown >= 1; shown--) {
+    const rest = names.length - shown;
+    const name = names.slice(0, shown).join(", ") + (rest > 0 ? ` + ${rest}` : "");
+    if (name.length <= MAX_NAME) return name;
+  }
+  const rest = names.length - 1;
+  const tail = rest > 0 ? ` + ${rest}` : "";
+  return `${names[0].slice(0, MAX_NAME - tail.length - 1).trimEnd()}…${tail}`;
+}
 
 /** The names an entry or a frequent item is made of, as one comparable key. */
 const namesKey = (items: { name: string }[]) => items.map((i) => i.name.trim().toLocaleLowerCase()).sort().join("|");
@@ -34,7 +54,7 @@ export function FrequentStar({ entry, variant = "corner" }: { entry: Entry; vari
       const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
       return api<unknown>(`/api/frequent/${crypto.randomUUID()}`, {
         method: "PUT",
-        json: { name: entryNames(entry), foods: entry.foods.map(toFoodInput), exercises: entry.exercises.map(toExerciseInput), slot: slotOf(hhmm), source_key: null },
+        json: { name: frequentName(entry), foods: entry.foods.map(toFoodInput), exercises: entry.exercises.map(toExerciseInput), slot: slotOf(hhmm), source_key: null },
       });
     },
     onSuccess: done,
@@ -45,6 +65,7 @@ export function FrequentStar({ entry, variant = "corner" }: { entry: Entry; vari
   if (variant === "corner" && !saved) return null;
   if (variant === "action") {
     return (
+      <>
       <button
         type="button"
         aria-label={`${saved ? t.frequent.starOn : t.frequent.starOff}: ${entryNames(entry)}`}
@@ -56,6 +77,13 @@ export function FrequentStar({ entry, variant = "corner" }: { entry: Entry; vari
         <Icon name="star" size={16} className={saved ? "" : "text-muted"} />
         {saved ? t.frequent.savedAction : t.frequent.starOff}
       </button>
+      {/* A refused save said nothing before (2027-01-01): the button just stayed as it was. */}
+      {toggle.isError && (
+        <p role="alert" className="basis-full text-sm text-danger">
+          {actionFailure(toggle.error, t)}
+        </p>
+      )}
+      </>
     );
   }
   return (
