@@ -1,10 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { entry, regular } from "../test/fixtures.ts";
+import { entry, foodItem, regular } from "../test/fixtures.ts";
 import { jsonResponse, mockFetch, renderWithProviders } from "../test/render.tsx";
 import { EntryCard } from "./EntryCard.tsx";
-import { FrequentStar } from "./FrequentStar.tsx";
+import { FrequentStar, frequentName } from "./FrequentStar.tsx";
 
 describe("the star on an entry card", () => {
   it("shows no star on a card that isn't saved", async () => {
@@ -37,5 +37,30 @@ describe("the star on an entry card", () => {
     expect(star).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(star);
     await waitFor(() => expect(fetch.mock.calls.some(([u, init]) => u === `/api/frequent/${item.id}` && init?.method === "DELETE")).toBe(true));
+  });
+});
+
+describe("frequentName", () => {
+  const names = (...list: string[]) => entry({ foods: list.map((name, i) => foodItem({ id: `f${i}`, name })) });
+
+  it("is the items by name while they fit", () => {
+    expect(frequentName(names("Penne", "Parmesan"))).toBe("Penne, Parmesan");
+  });
+
+  it("shortens a merged card of long scanned names to fit the 100-character limit", () => {
+    const merged = names("Barilla Penne Rigate n.73 pasta di semola", "Mutti Passata di pomodoro finissima 700g", "Parmigiano Reggiano DOP stagionato 24 mesi");
+    const name = frequentName(merged);
+    expect(name).toBe("Barilla Penne Rigate n.73 pasta di semola, Mutti Passata di pomodoro finissima 700g + 1");
+    expect(name.length).toBeLessThanOrEqual(100);
+    expect(frequentName(names("x".repeat(150), "y")).length).toBeLessThanOrEqual(100);
+  });
+
+  it("says so when a save is refused", async () => {
+    mockFetch((url, init) => (init?.method === "PUT" ? jsonResponse({ error: "invalid_request" }, 400) : jsonResponse({ items: [], suggestions: [] })));
+    renderWithProviders(<FrequentStar entry={names("Penne")} variant="action" />);
+    const star = await screen.findByRole("button", { name: /^Save to Frequent: / });
+    await waitFor(() => expect(star).toBeEnabled());
+    await userEvent.click(star);
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
   });
 });
